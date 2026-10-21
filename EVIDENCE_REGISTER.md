@@ -24,8 +24,16 @@ Statuses are never averaged into a production claim.
 | 12b | Engine orchestration (routing, verify-before-admit, qualify→authorize, negative-evidence retention, cost phases) | GREEN | unit scope with STUB components — not yet the integrated slice | `tests/unit/test_engine.py` (10 tests, red→green) |
 | 12c | EDD datasets frozen before any candidate measurement | GREEN | e1:50, e2:40, e5:60+30 held-out, e8:50 cases; digests in manifests | `experiments/*/dataset.jsonl`, `experiments/*/manifest.json` |
 | 13 | E7 revocation/enforcement experiment | GREEN | registry-level enforcement only (no LLM, no engine execution path — that is BDD-scoped) | `experiments/e7_revocation/results/run-1/result.json` — 6/6 scenarios, 13/13 checks |
-| 13b | Ledger-authoritative projection verification: tampered manifest cannot resurrect a revoked capability | GREEN | unit + E7 scenario `tampered-manifest` | `tests/unit/test_projection.py` (4 tests); commit pending |
-| 14 | Five-part quality matrix passes (all five suites GREEN) | AMBER | — | BDD/EDD/CBT suites not yet populated |
+| 13b | Ledger-authoritative projection verification: tampered manifest cannot resurrect a revoked capability | GREEN | unit + E7 scenario `tampered-manifest` | `tests/unit/test_projection.py` (4 tests); commit `5807b30` |
+| 14 | Five-part quality matrix: all suites GREEN | GREEN | this machine, this commit | `rubric/score.py` output: TDD 692, BDD 8, EDD 3, CDD 23, CBT 9 — 0 failed; commit `4ae5184` |
+| 15 | Full vertical slice works end-to-end with REAL wired components (classify → solve → compile → verify → admit → qualify → authorize → execute → reuse) | GREEN | simulated backend; 5 families; frozen datasets | EDD + CBT suites green; commit `4ae5184` |
+| 16 | E1-sim: cross-backend graph agreement | GREEN | simulated backends; 50 frozen cases; 5 families | `experiments/e1_sim/results/run-1/result.json` — behavioral equivalence 100%, correctness 100%, structural identity 0% (vs codegen baseline 0%/0%) |
+| 17 | E2: self-compiling workflow | GREEN | 40 frozen cases | `experiments/e2_selfcompile/results/run-1/result.json` — 100% correct, 5 LLM calls (one per family), cost/task 3.75ms |
+| 18 | E5: cumulative learning vs baselines | GREEN | 60 frozen + 30 held-out cases | `experiments/e5_cumulative/results/run-1/result.json` — verge 5 LLM calls vs always-llm/no-memory 90; held-out 100% all arms (threshold: ≥ baselines) |
+| 19 | E6: total cost per verified task | GREEN | prototype-scale ms, tokens unpriced | `experiments/e6_economics/results/run-1/result.json` — 1.84ms/verified-task; break-even 58.9 tasks/family on local ms (artifact of free simulated LLM; token avoidance 85 calls is the transferable figure) |
+| 20 | E8: cross-backend transfer | GREEN | simulated; 50 frozen cases | `experiments/e8_transfer/results/run-1/result.json` — 100% transfer correctness, 0 re-reasoning calls |
+| 21 | Independent review + adversarial validation | AMBER | — | reviewer + adversarial agents in flight |
+| 14 | Five-part quality matrix passes (all five suites GREEN) | GREEN | this machine/commit | `rubric/score.py`: TDD 692, BDD 8, EDD 3, CDD 23, CBT 9 — 0 failed |
 
 ## Standing honesty notes
 

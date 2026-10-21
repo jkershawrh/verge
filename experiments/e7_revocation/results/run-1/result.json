@@ -4,7 +4,7 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "cdc8259"
+    "commit": "713193e"
   },
   "scope": "Registry-level enforcement (real CapabilityRegistry + hash-chain ledger + projection verification). No LLM backends involved. Engine-level fallback behavior is covered by the BDD suite.",
   "scenarios": [
