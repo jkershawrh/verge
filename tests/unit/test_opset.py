@@ -36,7 +36,7 @@ EXPECTED_OPS = {
     "compare.eq", "compare.ne", "compare.lt", "compare.le", "compare.gt",
     "compare.ge",
     # logic (4)
-    "logic.and", "logic.or", "logic.not", "logic.select",
+    "logic.and", "logic.or", "logic.not", "logic.select", "logic.case",
     # list (11)
     "list.length", "list.map", "list.filter", "list.concat", "list.reverse",
     "list.sort", "list.slice", "list.contains", "list.distinct",
@@ -115,7 +115,7 @@ def test_opset_version_is_pinned():
 def test_list_ops_is_the_exact_closed_registry():
     ops = list_ops()
     assert set(ops) == EXPECTED_OPS
-    assert len(ops) == 52
+    assert len(ops) == 53  # 52 + logic.case (v1.2)
     assert ops == sorted(ops)  # deterministic order, independent of construction
 
 

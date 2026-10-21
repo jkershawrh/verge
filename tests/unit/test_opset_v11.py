@@ -37,14 +37,14 @@ def _map_node(node_id, config, source="input"):
 
 
 def test_opset_version_is_1_1_0():
-    assert OPSET_VERSION == "1.1.0"
-    assert str(OPSET_VERSION) == "1.1.0"
+    assert OPSET_VERSION == "1.2.0"
+    assert str(OPSET_VERSION) == "1.2.0"
 
 
 def test_supported_opset_versions_exported():
     from verge.runtime.opset import SUPPORTED_OPSET_VERSIONS
 
-    assert SUPPORTED_OPSET_VERSIONS == ("1.0.0", "1.1.0")
+    assert SUPPORTED_OPSET_VERSIONS == ("1.0.0", "1.1.0", "1.2.0")
 
 
 def test_version_satisfies_1_0_0_pin_backward_compatibility():
@@ -58,10 +58,12 @@ def test_version_satisfies_1_0_0_pin_backward_compatibility():
 
 
 def test_no_new_ops_only_new_config_form():
-    # v1.1.0 adds a config form, not op names: the registry stays closed.
+    # v1.2.0 adds logic.case (one new op) + config forms; registry is
+    # otherwise closed.
     ops = list_ops()
-    assert len(ops) == 52
+    assert len(ops) == 53
     assert "list.map" in ops
+    assert "logic.case" in ops
 
 
 # --- chained config equivalence ----------------------------------------------
