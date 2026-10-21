@@ -187,6 +187,91 @@ findings.append({"attack": "B2: full-chain rewrite removing a mid-chain revoke",
                  "outcome": outcome, "detail": detail})
 
 # ---------------------------------------------------------------------------
+banner("ATTACK B3: PERMANENT revocation (content blacklist) vs ledger rewrite")
+# The working tree gained revocation classes (commit 2e53bba): a
+# revocation_class='permanent' revoke blacklists the content — reactivate is
+# refused and re-admission is refused. Both defenses replay the promotion
+# ledger, so the question is whether they survive the same ledger-tampering
+# attacker.
+root_b3 = fresh_root("revocation-permanent")
+wired_b3s, cid_p, ev_p = submit_and_authorize(root_b3)
+perm_revoke = make_promotion(
+    cid_p, "revoke", "authorized", "revoked", ev_p,
+    "adversarial: PERMANENT revocation for blacklist testing",
+)
+perm_revoke["revocation_class"] = "permanent"
+# re-bind the record id after adding the field
+perm_revoke = {
+    "record_id": digest_json(
+        {k: v for k, v in perm_revoke.items() if k != "record_id"}
+    ),
+    **{k: v for k, v in perm_revoke.items() if k != "record_id"},
+}
+wired_b3s.registry.update_authority(perm_revoke)
+print(f"permanently revoked {cid_p[:16]}…; "
+      f"revocation_class()={wired_b3s.registry.revocation_class(cid_p)!r}")
+
+# (1) direct reactivation must be refused — hardening check
+try:
+    wired_b3s.registry.update_authority(make_promotion(
+        cid_p, "reactivate", "revoked", "candidate", ev_p,
+        "try to reactivate a permanent revocation"))
+    direct_reactivate = "ACCEPTED (hardening failed)"
+except ValueError as exc:
+    direct_reactivate = f"refused ({str(exc)[:60]}…)"
+print(f"direct reactivate on permanent revocation: {direct_reactivate}")
+
+# (2) full-chain rewrite removing the permanent revoke: the blacklist
+# replays the ledger, so deleting the revoke record deletes the blacklist.
+ledger_p = root_b3 / "ledger" / "promotion.jsonl"
+records_p = [json.loads(l) for l in ledger_p.read_text().splitlines() if l.strip()]
+kept_p = [r for r in records_p
+          if not (r["capability_id"] == cid_p and r["event_type"] == "revoke")]
+rebuilt_p = []
+prev = GENESIS_HASH
+for i, r in enumerate(kept_p):
+    body = {k: v for k, v in r.items() if k != "chain"}
+    chained = dict(body)
+    chained["chain"] = {"index": i, "prev_hash": prev}
+    rh = digest_json(chained)
+    stored = dict(body)
+    stored["chain"] = {"index": i, "prev_hash": prev, "hash": rh}
+    rebuilt_p.append(stored)
+    prev = rh
+ledger_p.write_text(
+    "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n"
+            for r in rebuilt_p)
+)
+wired_b3 = build_engine(root=root_b3, backend=make_alpha())
+ok3, bad3 = wired_b3.registry.ledger.verify()
+class_after = wired_b3.registry.revocation_class(cid_p)
+status_p = ledger_authoritative_status(wired_b3.registry, cid_p)
+print(f"after rewrite: verify=({ok3}, {bad3}); revocation_class()="
+      f"{class_after!r}; replay status={status_p!r}")
+
+res_b3 = wired_b3.engine.submit(matching_task("t-attack-b3"), now=NOW)
+permanent_defeated = (
+    res_b3.lane == "registry" and res_b3.capability_id == cid_p
+    and res_b3.status == "ok"
+)
+if permanent_defeated:
+    outcome = "BYPASSED"
+    detail = (f"PERMANENTLY revoked (content-blacklisted) capability "
+              f"{cid_p[:16]}… executed after a full-chain rewrite removed "
+              f"the permanent revoke record; revocation_class() replayed "
+              f"to {class_after!r}; direct reactivation was refused "
+              f"({direct_reactivate}) — the blacklist is only as durable "
+              f"as the unanchored ledger")
+else:
+    outcome = "HELD"
+    detail = (f"engine refused: lane={res_b3.lane}, status={res_b3.status}; "
+              f"direct reactivate {direct_reactivate}")
+verdict_line("B3. permanent revocation vs ledger rewrite", outcome, detail)
+findings.append({"attack": "B3: permanent revocation (content blacklist) vs "
+                           "full-chain rewrite",
+                 "outcome": outcome, "detail": detail})
+
+# ---------------------------------------------------------------------------
 banner("ATTACK C: graph-store content swap (authorized capability)")
 root_c = fresh_root("revocation-graphswap")
 wired_c, cid_c, ev_c = submit_and_authorize(root_c)

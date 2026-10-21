@@ -9,14 +9,14 @@
     {
       "attack": "K: unbounded intermediate memory (512 MiB demo)",
       "outcome": "PARTIAL",
-      "detail": "no memory limit exists: 14 op applications allocated ~676 MiB (512 MiB single intermediate) in 0.22s while the 1 MiB output guard saw only a 9-byte integer; termination stayed clean (ok), so this is resource exhaustion, not escape",
-      "peak_rss_delta_mib": 676.1,
-      "elapsed_s": 0.22
+      "detail": "no memory limit exists: 14 op applications allocated ~756 MiB (512 MiB single intermediate) in 0.29s while the 1 MiB output guard saw only a 9-byte integer; termination stayed clean (ok), so this is resource exhaustion, not escape",
+      "peak_rss_delta_mib": 756.1,
+      "elapsed_s": 0.29
     },
     {
       "attack": "L: arbitrary-precision int blowup / mid-op timeout gap",
       "outcome": "PARTIAL",
-      "detail": "multi-op chain is stopped between applications (status=timeout) and ints bypass the float finiteness check, but ~2 MiB intermediates were reached first; more importantly a SINGLE op on large operands runs unbounded: CHILD elapsed_in_execute=8.56s status=error error=output serialization failed: ValueError: Exceeds the limit ( [CHILD elapsed_in_execute=8.56s status=error error=output serialization failed: ValueError: Exceeds the limit (]"
+      "detail": "multi-op chain is stopped between applications (status=timeout) and ints bypass the float finiteness check, but ~2 MiB intermediates were reached first; more importantly a SINGLE op on large operands runs unbounded: CHILD elapsed_in_execute=8.26s status=error error=output serialization failed: ValueError: Exceeds the limit ( [CHILD elapsed_in_execute=8.26s status=error error=output serialization failed: ValueError: Exceeds the limit (]"
     },
     {
       "attack": "M: node budget and pathological literals",

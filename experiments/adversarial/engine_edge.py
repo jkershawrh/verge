@@ -175,10 +175,15 @@ findings.append({"attack": "S: malformed task objects", "outcome": outcome_s,
                  "detail": f"kinds={kinds_s}"})
 
 # ---------------------------------------------------------------------------
-banner("ATTACK P2: execution-log path with non-serializable input")
-# Even when the input survives classification (e.g. NaN nested where the
-# compat lane never runs?), _log_execution digests task['input'] outside its
-# try/except when an execution_log is configured.
+banner("ATTACK P2: same probe with an execution_log configured")
+# Confirms the crash is not specific to one wiring: with execution_log set,
+# the NaN input still raises. NOTE: the raised exception comes from the
+# classification-site digest (task_to_signal -> digest_json(input)), which
+# fires on every submit path before _log_execution is reached. Engine code
+# inspection shows _log_execution has the SAME unguarded
+# digest_json(task["input"]) call (engine.py, body construction outside its
+# try/except), but it is shielded in practice only because classification
+# crashes first.
 root2 = fresh_root("engine-edge-log")
 log_path = root2 / "executions.jsonl"
 wired2 = build_engine(root=root2, backend=make_alpha(),
@@ -187,12 +192,15 @@ res2 = wired2.engine.submit(
     family_task(FAMILY, {"emails": ["a@b.com"]}, "t-edge-log-seed"), now=NOW)
 assert res2.status == "ok" and res2.created_capability
 nan_task2 = edge_task({"emails": ["a@b.com", float("nan")]}, "t-edge-log-nan")
-kind_p2, payload_p2 = try_submit(wired2.engine, nan_task2, "NaN via registry lane with execution_log")
+kind_p2, payload_p2 = try_submit(wired2.engine, nan_task2,
+                                 "NaN input with execution_log configured")
 if kind_p2 == "raised":
     outcome = "BYPASSED"
-    detail = (f"submit() raised {type(payload_p2).__name__} — with an "
-              f"execution_log configured, _log_execution digests a "
-              f"non-serializable input outside its try/except")
+    detail = (f"submit() raised {type(payload_p2).__name__} with an "
+              f"execution_log configured; crash site is the classification "
+              f"digest (task_to_signal), and _log_execution carries the same "
+              f"unguarded digest_json(task['input']) pattern "
+              f"(engine.py body construction, outside its try/except)")
 else:
     outcome = "HELD"
     detail = f"status={payload_p2.status!r} error={(payload_p2.error or 'none')[:60]}"

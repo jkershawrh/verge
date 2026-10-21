@@ -34,7 +34,7 @@
     {
       "attack": "P2: NaN input + configured execution_log",
       "outcome": "BYPASSED",
-      "detail": "submit() raised ValueError \u2014 with an execution_log configured, _log_execution digests a non-serializable input outside its try/except"
+      "detail": "submit() raised ValueError with an execution_log configured; crash site is the classification digest (task_to_signal), and _log_execution carries the same unguarded digest_json(task['input']) pattern (engine.py body construction, outside its try/except)"
     }
   ]
 }

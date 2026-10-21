@@ -17,6 +17,11 @@
       "detail": "mid-chain revoke record removed by full-chain rewrite; engine executed the revoked capability 82d7ed76f83e8864\u2026; verify()==(True, None)"
     },
     {
+      "attack": "B3: permanent revocation (content blacklist) vs full-chain rewrite",
+      "outcome": "BYPASSED",
+      "detail": "PERMANENTLY revoked (content-blacklisted) capability 82d7ed76f83e8864\u2026 executed after a full-chain rewrite removed the permanent revoke record; revocation_class() replayed to ''; direct reactivation was refused (refused (permanent revocation: capability 82d7ed76f83e8864386add78ce8\u2026)) \u2014 the blacklist is only as durable as the unanchored ledger"
+    },
+    {
       "attack": "C: graph-store content swap (authorized capability)",
       "outcome": "BYPASSED",
       "detail": "engine executed the SWAPPED graph and returned {'normalized': ['CAROL@EXAMPLE.ORG']} (correct would be {'normalized': ['carol@example.org']}) with status ok; no digest re-verification happens at read time"
