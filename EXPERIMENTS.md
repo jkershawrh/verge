@@ -15,6 +15,14 @@ dataset digest recorded before any candidate is measured.
 | e7-revocation | Drift, failure, revocation | adversarial scenarios: tampered manifest, schema change, revoked/expired execution attempts, failed verification | `experiments/e7-revocation/scenarios.json` | `uv run python -m experiments.e7_revocation.run` |
 | e8-transfer | Cross-backend capability transfer | backend α qualifies; backend β retrieves+executes with no trace access | e1 dataset, reversed roles | `uv run python -m experiments.e8_transfer.run` |
 
+## Phase 5a/5b — real-model experiments
+
+| ID | Title | Models | Status |
+|---|---|---|---|
+| e1-real | Real cross-model graph agreement | granite3.3:8b + qwen2.5:7b (run-1); racmaas:claude-haiku-4-5 (run-2-racmaas) | **PASS** — tier curve 5/5, 3/5, 3/5 (complementary; union 4/5); cross-model agreement 10/10 on jointly-solved |
+| e8-real | Real cross-model transfer | claude→qwen (run-2-racmaas); granite→qwen (run-1) | **PASS** — 50/50 and 30/30 correct, zero transferer LLM calls |
+| e9-proposer-pooling | Multi-proposer pooled registry with cheap-first fallback | granite + qwen + claude on one registry; isolated pairwise equivalence (phase B) | **RUNNING** |
+
 ## Protocol rules (all experiments)
 
 1. **Freeze first**: dataset file written + SHA-256 recorded in the manifest

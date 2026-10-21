@@ -1,6 +1,6 @@
 # VERGE Roadmap
 
-Position marker: **Phase 4 (controlled evolution) in flight — Round 1 MVP complete and independently reviewed.**
+Position marker: **Phase 5b (real-model experiments) in flight — 5a complete: H0 validated with real models at frontier tier; tier curve + transfers on disk.**
 
 ## Phase 0 — Repository reconnaissance — COMPLETE (2026-10-21)
 
