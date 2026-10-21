@@ -1,0 +1,35 @@
+[project]
+name = "verge"
+version = "0.1.0"
+description = "VERGE — Verified Execution & Recursive Graph Evolution. Model-agnostic computational evolution platform (research prototype)."
+requires-python = ">=3.10"
+dependencies = [
+    "jsonschema>=4.21",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "behave>=1.3.3",
+    "hypothesis>=6.100",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/verge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: TDD — unit tests, written and observed failing before implementation",
+    "cdd: CDD — contract-driven boundary validation against versioned schemas",
+    "edd: EDD — frozen evaluation cases with pre-declared outcomes and thresholds",
+    "cbt: CBT — capability-based testing across the surface (end-to-end capability journeys)",
+]
+
+[tool.hatch.envs.default]
+python = "3.12"
