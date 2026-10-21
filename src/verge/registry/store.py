@@ -1,0 +1,342 @@
+"""Content-addressed capability registry.
+
+Design (normative):
+- The ledger (``root/ledger/promotion.jsonl``) is the source of truth for
+  authority transitions; the capability manifest file is a rebuildable
+  projection (same pattern as shared-enterprise-memory). Every authority
+  change appends a promotion record to the ledger and rewrites the
+  manifest projection.
+- Content addressing: ids are SHA-256 digests
+  (``verge.hashing.digest_json``) of the object WITHOUT its own id field.
+  The registry recomputes every binding and rejects mismatches — tamper
+  detection, not trust.
+- Invalid interfaces are rejected at the door: manifest, graph and every
+  evidence record validate through the versioned contracts
+  (``verge.contracts.validate``) before anything is stored.
+- Verification and authorization are separate: an ``authorize`` transition
+  requires passing property/differential evidence to exist in the
+  registry, but the promotion record's policy/principal still decides.
+  A capability with no passing verification evidence can NEVER be
+  authorized.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+from verge.contracts import validate
+from verge.hashing import digest_json
+from verge.ledger.chain import HashChainLedger, compute_record_id
+
+CAPABILITY_CONTRACT = "verge.capability"
+GRAPH_CONTRACT = "verge.graph"
+EVIDENCE_CONTRACT = "verge.verification-evidence"
+PROMOTION_CONTRACT = "verge.promotion-record"
+
+#: (from_status, event_type, to_status) tuples the registry will append.
+LEGAL_TRANSITIONS = frozenset(
+    {
+        ("candidate", "qualify", "qualified"),
+        ("qualified", "authorize", "authorized"),
+        ("candidate", "revoke", "revoked"),
+        ("qualified", "revoke", "revoked"),
+        ("authorized", "revoke", "revoked"),
+        ("qualified", "expire", "expired"),
+        ("authorized", "expire", "expired"),
+        ("revoked", "reactivate", "candidate"),
+    }
+)
+
+#: Evidence kinds that can carry an authorization (empirical verification
+#: kinds with actual execution coverage; 'static'/'type' alone cannot).
+AUTHORIZING_EVIDENCE_KINDS = frozenset({"property", "differential"})
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    """Write ``payload`` as JSON via tmp file + ``os.replace`` (crash-atomic)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = (
+        json.dumps(
+            payload,
+            indent=2,
+            sort_keys=True,
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        + "\n"
+    )
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=path.name + ".", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _read_json_if_exists(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class CapabilityRegistry:
+    """Content-addressed store of capabilities, graphs, evidence and authority.
+
+    Storage layout (normative):
+    - ``root/capabilities/<capability_id>.json`` — manifest projection
+    - ``root/graphs/<graph_digest>.json``
+    - ``root/evidence/<evidence_id>.json``
+    - ``root/ledger/promotion.jsonl`` — hash-chained promotion records
+    """
+
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.capabilities_dir = self.root / "capabilities"
+        self.graphs_dir = self.root / "graphs"
+        self.evidence_dir = self.root / "evidence"
+        self.ledger_dir = self.root / "ledger"
+        for directory in (
+            self.capabilities_dir,
+            self.graphs_dir,
+            self.evidence_dir,
+            self.ledger_dir,
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+        self.ledger = HashChainLedger(self.ledger_dir / "promotion.jsonl")
+
+    # -- admission ---------------------------------------------------------
+
+    def admit(self, manifest: dict, graph: dict, evidence: list[dict]) -> str:
+        """Admit a candidate capability; returns its capability_id.
+
+        Validates the manifest, graph and every evidence record against the
+        versioned contracts (invalid interfaces are rejected at the door),
+        enforces content-address bindings (graph_ref, capability_id,
+        evidence_id), enforces the MVP safety invariant on permissions and
+        requires authority.status == "candidate". Idempotent: admitting an
+        already-registered capability_id returns the existing id.
+        """
+        validate(manifest, CAPABILITY_CONTRACT)
+        validate(graph, GRAPH_CONTRACT)
+        for evidence_record in evidence:
+            validate(evidence_record, EVIDENCE_CONTRACT)
+
+        graph_digest = digest_json(graph)
+        if manifest["implementation"]["graph_ref"] != graph_digest:
+            raise ValueError(
+                "graph_ref mismatch: manifest declares "
+                f"{manifest['implementation']['graph_ref']!r} but the graph "
+                f"content as stored digests to {graph_digest!r}"
+            )
+
+        computed_capability_id = compute_record_id(manifest, "capability_id")
+        if computed_capability_id != manifest["capability_id"]:
+            raise ValueError(
+                "capability_id binding mismatch: manifest body digests to "
+                f"{computed_capability_id!r} but declares "
+                f"{manifest['capability_id']!r}"
+            )
+
+        permissions = manifest["permissions"]
+        if (
+            permissions["side_effects"] != "none"
+            or permissions["network"] is not False
+            or permissions["filesystem"] is not False
+        ):
+            # Defense in depth: the current contract already encodes this
+            # invariant; the registry enforces it independently so a future
+            # contract relaxation cannot silently admit side-effectors.
+            raise ValueError(
+                "permissions rejected: MVP safety invariant allows only "
+                "side_effects == 'none', network == False, filesystem == False"
+            )
+
+        for evidence_record in evidence:
+            computed_evidence_id = compute_record_id(evidence_record, "evidence_id")
+            if computed_evidence_id != evidence_record["evidence_id"]:
+                raise ValueError(
+                    "evidence_id binding mismatch: evidence body digests to "
+                    f"{computed_evidence_id!r} but declares "
+                    f"{evidence_record['evidence_id']!r}"
+                )
+
+        if manifest["authority"]["status"] != "candidate":
+            raise ValueError(
+                "admission requires authority.status == 'candidate', got "
+                f"{manifest['authority']['status']!r}"
+            )
+
+        capability_id = manifest["capability_id"]
+        if (self.capabilities_dir / f"{capability_id}.json").is_file():
+            return capability_id  # idempotent
+
+        # Manifest written last: a crash mid-admit can leave orphan
+        # graph/evidence files, never a manifest pointing at missing content.
+        _atomic_write_json(self.graphs_dir / f"{graph_digest}.json", graph)
+        for evidence_record in evidence:
+            _atomic_write_json(
+                self.evidence_dir / f"{evidence_record['evidence_id']}.json",
+                evidence_record,
+            )
+        _atomic_write_json(
+            self.capabilities_dir / f"{capability_id}.json", manifest
+        )
+        return capability_id
+
+    # -- lookup ---------------------------------------------------------
+
+    def get(self, capability_id: str) -> dict | None:
+        """The stored manifest projection, or None when unknown."""
+        return _read_json_if_exists(
+            self.capabilities_dir / f"{capability_id}.json"
+        )
+
+    def get_graph(self, graph_digest: str) -> dict | None:
+        """The graph stored under a digest, or None when unknown."""
+        return _read_json_if_exists(self.graphs_dir / f"{graph_digest}.json")
+
+    def find_by_signature(
+        self, task_type: str, input_schema: dict, output_schema: dict
+    ) -> list[dict]:
+        """Exact task-signature lookup: task_type equality plus schema digests.
+
+        Returns matching manifests of every status and version; filtering
+        by status is the caller's job. Semantic similarity is never proof
+        of equivalence — only this exact digest match is.
+        """
+        input_digest = digest_json(input_schema)
+        output_digest = digest_json(output_schema)
+        matches = []
+        for path in sorted(self.capabilities_dir.glob("*.json")):
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            signature = manifest["task_signature"]
+            if (
+                signature["task_type"] == task_type
+                and signature["input_schema_digest"] == input_digest
+                and signature["output_schema_digest"] == output_digest
+            ):
+                matches.append(manifest)
+        return matches
+
+    def authorized(self, capability_id: str) -> bool:
+        """True only when the capability's projected status is 'authorized'."""
+        manifest = self.get(capability_id)
+        return manifest is not None and manifest["authority"]["status"] == "authorized"
+
+    # -- evidence ---------------------------------------------------------
+
+    def record_evidence(self, evidence: dict) -> str:
+        """Validate, bind-check and store one verification-evidence record."""
+        validate(evidence, EVIDENCE_CONTRACT)
+        computed_evidence_id = compute_record_id(evidence, "evidence_id")
+        if computed_evidence_id != evidence["evidence_id"]:
+            raise ValueError(
+                "evidence_id binding mismatch: evidence body digests to "
+                f"{computed_evidence_id!r} but declares "
+                f"{evidence['evidence_id']!r}"
+            )
+        _atomic_write_json(
+            self.evidence_dir / f"{evidence['evidence_id']}.json", evidence
+        )
+        return evidence["evidence_id"]
+
+    # -- authority ---------------------------------------------------------
+
+    def update_authority(self, promotion_record: dict) -> dict:
+        """Apply one lifecycle transition; returns the ledger-stored record.
+
+        Validates the promotion contract and the record_id binding, checks
+        the transition is legal against the current projected status,
+        enforces the authorization evidence gate, appends the record to
+        the hash-chained ledger (source of truth) and rewrites the manifest
+        projection (authority.status + promotion_events).
+        """
+        validate(promotion_record, PROMOTION_CONTRACT)
+        computed_record_id = compute_record_id(promotion_record, "record_id")
+        if computed_record_id != promotion_record["record_id"]:
+            raise ValueError(
+                "record_id binding mismatch: promotion record body digests "
+                f"to {computed_record_id!r} but declares "
+                f"{promotion_record['record_id']!r}"
+            )
+
+        capability_id = promotion_record["capability_id"]
+        manifest = self.get(capability_id)
+        if manifest is None:
+            raise ValueError(f"unknown capability: {capability_id}")
+
+        current_status = manifest["authority"]["status"]
+        transition = (
+            promotion_record["from_status"],
+            promotion_record["event_type"],
+            promotion_record["to_status"],
+        )
+        if (
+            promotion_record["from_status"] != current_status
+            or transition not in LEGAL_TRANSITIONS
+        ):
+            raise ValueError(
+                f"illegal transition {transition!r}: capability "
+                f"{capability_id} is {current_status!r}"
+            )
+
+        if promotion_record["event_type"] == "authorize":
+            self._require_authorizing_evidence(promotion_record)
+
+        stored = self.ledger.append(promotion_record)
+
+        # Rewrite the projection; the ledger line remains the source of truth.
+        manifest["authority"]["status"] = promotion_record["to_status"]
+        manifest["authority"].setdefault("promotion_events", []).append(
+            {
+                "event_type": promotion_record["event_type"],
+                "recorded_at": promotion_record["recorded_at"],
+                "record_ref": promotion_record["record_id"],
+            }
+        )
+        _atomic_write_json(
+            self.capabilities_dir / f"{capability_id}.json", manifest
+        )
+        return stored
+
+    def _require_authorizing_evidence(self, promotion_record: dict) -> None:
+        """The authorization gate: passing verification evidence must exist.
+
+        Verification and authorization are separate (AGENTS.md): the policy
+        decides, but a capability with no passing property or differential
+        evidence in the registry can NEVER be authorized.
+        """
+        evidence_ids = promotion_record["evidence"]["evidence_ids"]
+        missing = [
+            evidence_id
+            for evidence_id in evidence_ids
+            if not (self.evidence_dir / f"{evidence_id}.json").is_file()
+        ]
+        if missing:
+            raise ValueError(
+                "authorize requires referenced evidence to exist in the "
+                f"registry; missing: {missing}"
+            )
+        for evidence_id in evidence_ids:
+            record = _read_json_if_exists(self.evidence_dir / f"{evidence_id}.json")
+            if (
+                record is not None
+                and record.get("verdict") == "pass"
+                and record.get("kind") in AUTHORIZING_EVIDENCE_KINDS
+            ):
+                return
+        raise ValueError(
+            "authorize requires at least one evidence record with verdict "
+            "'pass' and kind 'property' or 'differential'; verification is "
+            "separate from authorization and cannot be skipped"
+        )

@@ -1,0 +1,324 @@
+"""TDD — the vertical-slice engine (orchestration logic only).
+
+Red-first: written before verge.engine existed. Unit tests use STUB
+components (fake registry/executor/verifier) to pin the ORCHESTRATION
+contract; real components are wired in the CBT/integration suite.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+REPO = Path(__file__).resolve().parents[2]
+NOW = "2026-10-21T00:00:00Z"
+
+
+def make_task(task_type, input_value):
+    from verge.backends.families import FAMILIES
+
+    fam = FAMILIES[task_type]
+    return {
+        "task_id": "aaaa1111-2222-3333-4444-555555555555",
+        "task_type": task_type,
+        "contract_version": "1.0.0",
+        "input": input_value,
+        "input_schema": fam["input_schema"],
+        "output_schema": fam["output_schema"],
+        "acceptance": {
+            "properties": [
+                {"description": "matches family reference", "kind": "differential",
+                 "expression": None}
+            ],
+            "test_cases": [
+                {"name": "example", "input": fam["example_input"],
+                 "expected": fam["reference"](fam["example_input"])}
+            ],
+        },
+        "provenance": {"origin": "test", "created_at": NOW},
+    }
+
+
+@pytest.fixture()
+def stubs():
+    """Minimal fakes matching the frozen component APIs."""
+    from verge.backends.families import FAMILIES
+
+    class FakeRegistry:
+        def __init__(self):
+            self.manifests = {}
+            self.status = {}
+            self.evidence = []
+            self.promotions = []
+
+        def admit(self, manifest, graph, evidence):
+            self.manifests[manifest["capability_id"]] = manifest
+            self.status[manifest["capability_id"]] = "candidate"
+            return manifest["capability_id"]
+
+        def get(self, cid):
+            return self.manifests.get(cid)
+
+        def find_by_signature(self, task_type, input_schema, output_schema):
+            from verge.hashing import digest_json
+
+            return [
+                m for m in self.manifests.values()
+                if m["task_signature"]["task_type"] == task_type
+                and m["task_signature"]["input_schema_digest"]
+                == digest_json(input_schema)
+                and m["task_signature"]["output_schema_digest"]
+                == digest_json(output_schema)
+            ]
+
+        def update_authority(self, record):
+            self.promotions.append(record)
+            self.status[record["capability_id"]] = record["to_status"]
+            return record
+
+        def authorized(self, cid):
+            return self.status.get(cid) == "authorized"
+
+        def record_evidence(self, evidence):
+            self.evidence.append(evidence)
+            return evidence["evidence_id"]
+
+    class FakeExecutor:
+        def __call__(self, graph, input_value):
+            family_of = {
+                "data.string.normalize_email_list": lambda v: FAMILIES[
+                    "data.string.normalize_email_list"
+                ]["reference"](v),
+            }
+
+            class R:
+                status = "ok"
+                error = None
+                node_evaluations = 3
+                duration_ms = 0.1
+
+                def __init__(self, output):
+                    self.output = output
+
+            task_type = graph.get("_task_type", "data.string.normalize_email_list")
+            return R(family_of.get(task_type, lambda v: {"normalized": []})(input_value))
+
+    def fake_compile(trace, *, opset_signatures=None):
+        return {
+            "ir_version": "1.0.0",
+            "opset_version": "1.0.0",
+            "nodes": [
+                {"node_id": s["step_id"], "op": s["op"], "inputs": s["inputs"],
+                 **({"config": s["config"]} if s.get("config") else {})}
+                for s in trace["steps"]
+            ],
+            "output_binding": trace["output_binding"],
+        }
+
+    def fake_validate(graph, **kwargs):
+        return []
+
+    def fake_graph_digest(graph):
+        from verge.hashing import digest_json
+
+        return digest_json(graph)
+
+    def fake_static(graph, **kw):
+        return {
+            "evidence_id": "e" * 64, "capability_id": None, "graph_ref": "f" * 64,
+            "kind": "static", "verdict": "pass",
+            "cases": {"count": 0, "seed": None, "generator": "none"},
+            "outcome": {"passed": 1, "failed": 0, "errors": 0},
+            "verifier": {"identity": "stub", "kind": "unit-test",
+                         "independence_claim": "stub"},
+            "claim_scope": "stub static", "artifacts": [],
+            "created_at": NOW,
+        }
+
+    def fake_property(graph, task, **kw):
+        ev = fake_static(graph)
+        ev["kind"] = "property"
+        ev["cases"] = {"count": 30, "seed": 0, "generator": "stub"}
+        return ev
+
+    def fake_differential(graph, reference, task, **kw):
+        ev = fake_static(graph)
+        ev["kind"] = "differential"
+        ev["cases"] = {"count": 30, "seed": 0, "generator": "stub"}
+        return ev
+
+    def fake_gates(evidences, policy=None):
+        return {"satisfied": ["static", "property", "differential"],
+                "unsatisfied": [], "ok": True}
+
+    return {
+        "registry": FakeRegistry(),
+        "executor": FakeExecutor(),
+        "compile": fake_compile,
+        "validate": fake_validate,
+        "graph_digest": fake_graph_digest,
+        "static": fake_static,
+        "prop": fake_property,
+        "diff": fake_differential,
+        "gates": fake_gates,
+    }
+
+
+def make_engine(st, backend=None):
+    from verge.backends import make_alpha
+    from verge.economics import CostLedger
+    from verge.engine import VergeEngine
+
+    return VergeEngine(
+        registry=st["registry"],
+        backend=backend or make_alpha(),
+        compile_trace=st["compile"],
+        graph_validator=st["validate"],
+        graph_digest=st["graph_digest"],
+        executor=st["executor"],
+        run_static=st["static"],
+        run_property=st["prop"],
+        run_differential=st["diff"],
+        evaluate_gates=st["gates"],
+        cost_ledger=CostLedger(),
+    )
+
+
+def test_novel_task_full_journey():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "ok"
+    assert result.output == {"normalized": ["alice@example.com"]}
+    assert result.llm_calls == 1
+    assert result.capability_id
+    assert result.created_capability is True
+
+
+def test_second_identical_task_uses_registry_with_zero_llm():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    result2 = engine.submit(task, now=NOW, seed=0)
+    assert result2.status == "ok"
+    assert result2.llm_calls == 0
+    assert result2.lane == "registry"
+    assert result2.created_capability is False
+    assert result2.capability_id == result2.capability_id
+
+
+def test_invalid_task_contract_is_rejected():
+    st = stubs()
+    engine = make_engine(st)
+    bad = {"task_id": "x", "no": "contract"}
+    result = engine.submit(bad, now=NOW)
+    assert result.status == "rejected"
+    assert "contract" in result.error.lower()
+    assert result.llm_calls == 0
+
+
+def test_failed_verification_blocks_admission_and_retains_negative_evidence():
+    st = stubs()
+
+    def failing_property(graph, task, **kw):
+        ev = st["prop"](graph, task)
+        ev["verdict"] = "fail"
+        ev["outcome"] = {"passed": 28, "failed": 2, "errors": 0,
+                         "failure_examples": [{"case": {}, "reason": "wrong"}]}
+        return ev
+
+    def gates_with_fail(evidences, policy=None):
+        return {"satisfied": ["static"], "unsatisfied": [{"gate": "property",
+                                                          "reason": "verdict fail"}],
+                "ok": False}
+
+    engine = make_engine(st)
+    engine._run_property = failing_property
+    engine._evaluate_gates = gates_with_fail
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "error"
+    assert st["registry"].manifests == {}  # nothing admitted
+    assert st["registry"].evidence  # negative evidence retained
+
+
+def test_schema_drift_misses_signature_and_falls_to_generative():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["a@b.com"]})
+    engine.submit(task, now=NOW, seed=0)
+    drifted = make_task("data.string.normalize_email_list", {"emails": ["a@b.com"]})
+    drifted["input_schema"] = {
+        "type": "object", "required": ["emails", "extra"],
+        "properties": {"emails": {"type": "array", "items": {"type": "string"}},
+                       "extra": {"type": "string"}},
+    }
+    result = engine.submit(drifted, now=NOW, seed=0)
+    assert result.lane == "generative"
+    assert result.llm_calls == 1
+
+
+def test_revoked_capability_falls_back_to_generative():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    # revoke everything authorized
+    for cid in list(st["registry"].status):
+        st["registry"].status[cid] = "revoked"
+    st["registry"].promotions.append({"event_type": "revoke"})
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.lane == "generative"
+    assert result.llm_calls == 1
+
+
+def test_costs_are_recorded_per_phase():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    components = {e["component"] for e in engine.cost_ledger.snapshot()}
+    assert {"classify", "llm_solve", "compile", "verify", "execute"} <= components
+
+
+def test_cost_per_verified_task_available():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    cpvt = engine.cost_ledger.cost_per_verified_task()
+    assert cpvt["verified_tasks"] == 1
+    assert cpvt["cost_ms_per_verified_task"] > 0
+
+
+def test_engine_is_deterministic_for_fixed_inputs():
+    st1, st2 = stubs(), stubs()
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    r1 = make_engine(st1).submit(task, now=NOW, seed=0)
+    r2 = make_engine(st2).submit(task, now=NOW, seed=0)
+    assert r1.capability_id == r2.capability_id
+    assert r1.output == r2.output
+
+
+def test_promotion_flow_qualifies_then_authorizes():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    events = [p["event_type"] for p in st["registry"].promotions]
+    assert events == ["qualify", "authorize"]
+    cid = next(iter(st["registry"].manifests))
+    assert st["registry"].authorized(cid) is True

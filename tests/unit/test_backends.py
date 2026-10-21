@@ -123,7 +123,10 @@ def test_reference_semantics_available_for_differential():
 
     backend = make_alpha()
     assert callable(backend.reference)
-    out = backend.reference({"emails": ["  Alice@Example.COM ", "bob@example.com"]})
+    out = backend.reference(
+        "data.string.normalize_email_list",
+        {"emails": ["  Alice@Example.COM ", "bob@example.com"]},
+    )
     assert out == {"normalized": ["alice@example.com", "bob@example.com"]}
 
 

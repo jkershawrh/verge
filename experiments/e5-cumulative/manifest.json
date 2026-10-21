@@ -1,0 +1,34 @@
+{
+  "baselines": [
+    "always-llm",
+    "no-memory",
+    "static-registry",
+    "cascade-only"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "verification_policy",
+    "task_families",
+    "seeds"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e5-cumulative",
+  "failure_thresholds": {
+    "heldout_correctness_drop_gt": 0.0
+  },
+  "frozen_dataset": {
+    "n_cases": 60,
+    "path": "e5-cumulative/dataset.jsonl",
+    "sha256": "681611632637e8bff05ea7d2cde917ea2f15dcca0637306e6666bce464a791fa"
+  },
+  "hypothesis": "Registry evolution across rounds reduces LLM calls and total cost per verified task versus always-llm, no-memory and static-registry arms, with equal or better held-out correctness.",
+  "runner": {
+    "command": "uv run python -m experiments.e5_cumulative.run",
+    "entry": null
+  },
+  "status": "declared",
+  "success_thresholds": {
+    "heldout_correctness_ge_baseline": true,
+    "llm_calls_lt_always_llm": true
+  }
+}

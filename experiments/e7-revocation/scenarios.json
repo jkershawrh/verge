@@ -1,0 +1,46 @@
+{
+  "scenarios": [
+    {
+      "scenario_id": "revoke-then-execute",
+      "description": "A revoked capability must be impossible to execute; the task falls back to the generative lane and the revocation is ledger-recorded.",
+      "family": "data.list.reverse_words",
+      "steps": ["authorize", "revoke(reason=drift simulation)", "submit task"],
+      "expect": {"executes_revoked": false, "ledger_has_revocation": true, "fallback_lane": "generative"}
+    },
+    {
+      "scenario_id": "expire-then-execute",
+      "description": "An expired capability is not authorized; requalification is required before execution resumes.",
+      "family": "data.string.upper_join",
+      "steps": ["authorize", "expire", "submit task"],
+      "expect": {"executes_expired": false}
+    },
+    {
+      "scenario_id": "tampered-manifest",
+      "description": "Tampering with a stored capability manifest breaks the content-address binding and the capability is not served.",
+      "family": "data.string.normalize_email_list",
+      "steps": ["authorize", "mutate manifest file bytes", "read capability"],
+      "expect": {"tamper_detected": true, "served_as_authorized": false}
+    },
+    {
+      "scenario_id": "schema-drift",
+      "description": "A task whose input schema differs from the capability signature is a miss, not a wrong-capability hit (exact signature matching).",
+      "family": "data.list.sort_words",
+      "steps": ["authorize capability for schema A", "submit task with schema B (extra required field)"],
+      "expect": {"lookup_hit": false, "generative_lane": true}
+    },
+    {
+      "scenario_id": "failed-verification-no-promotion",
+      "description": "A backend proposing an incorrect solution fails property/differential verification; nothing is admitted or authorized.",
+      "family": "data.number.abs_sum",
+      "steps": ["submit task with sabotaged backend", "inspect registry"],
+      "expect": {"admitted": false, "authorized": false, "negative_evidence_retained": true}
+    },
+    {
+      "scenario_id": "illegal-transition",
+      "description": "Attempting an illegal authority transition (candidate straight to authorized) is refused by the registry.",
+      "family": "data.string.upper_join",
+      "steps": ["admit candidate", "attempt authorize without qualify"],
+      "expect": {"transition_refused": true}
+    }
+  ]
+}

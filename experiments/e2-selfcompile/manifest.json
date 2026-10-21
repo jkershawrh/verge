@@ -1,0 +1,31 @@
+{
+  "baselines": [
+    "always-llm"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "verification_policy",
+    "task_families",
+    "seeds"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e2-selfcompile",
+  "failure_thresholds": {
+    "output_mismatch_rate": 0.0
+  },
+  "frozen_dataset": {
+    "n_cases": 40,
+    "path": "e2-selfcompile/dataset.jsonl",
+    "sha256": "52741f902d42936891a2ecf48542096b716af754f1f58522d3366920e1c6988b"
+  },
+  "hypothesis": "Compiled capabilities reproduce the backend's reference outputs on first pass and on all subsequent registry executions with zero LLM calls.",
+  "runner": {
+    "command": "uv run python -m experiments.e2_selfcompile.run",
+    "entry": null
+  },
+  "status": "declared",
+  "success_thresholds": {
+    "output_match_rate": 1.0,
+    "subsequent_llm_calls": 0
+  }
+}

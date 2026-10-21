@@ -1,0 +1,31 @@
+{
+  "baselines": [
+    "direct-codegen"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "verification_policy",
+    "task_families",
+    "seeds"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e1-sim",
+  "failure_thresholds": {
+    "execution_error_rate": 0.05
+  },
+  "frozen_dataset": {
+    "n_cases": 50,
+    "path": "e1-sim/dataset.jsonl",
+    "sha256": "b9d5d5fec3be42dd944e2a8c5e974f31d4fad5f9550fbcff11ec4645d5f3de0d"
+  },
+  "hypothesis": "Backends alpha and beta produce traces that compile to graphs which are structurally identical or behaviorally equivalent on the frozen set; identity is measured separately from equivalence.",
+  "runner": {
+    "command": "uv run python -m experiments.e1_sim.run",
+    "entry": null
+  },
+  "status": "declared",
+  "success_thresholds": {
+    "behavioral_equivalence_rate": 0.9,
+    "structural_identity_reported": true
+  }
+}
