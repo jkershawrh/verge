@@ -164,10 +164,12 @@ model's capability. The frontier model was needed only for the single
 
 ## 6. Limitations and threats to validity
 
-1. **Opset expressiveness bounds generality** (R-14): 52 pure
-   data-transform ops; no state, I/O, regex, dates, or external calls.
-   "Tasks worth compiling" is much larger than "tasks compilable into
-   opset v1.1.0"; the gap is unmeasured (E10 is designed to measure it).
+1. **Opset expressiveness bounds generality — now MEASURED (E10)**: on a
+   frozen 15-task corpus of realistic transformation classes, opset v1.1.0
+   admitted 2/15 as-is (~5/15 predicted with engine-level repair feedback);
+   10 genuine gaps in two classes (missing op families; element-op
+   composition limits). The ranked v1.2 agenda is in
+   `evidence/E10_ANALYSIS.md`. No claim about production workloads.
 2. **Five synthetic families, one frozen dataset each**: no claim about
    production workloads.
 3. **Verification is empirical, never proof**: finite-sample agreement

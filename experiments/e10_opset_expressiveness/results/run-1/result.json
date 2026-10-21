@@ -1,0 +1,194 @@
+{
+  "scope": "REAL frontier proposer (racmaas claude-haiku, D-015), frozen 15-task corpus of realistic transformation classes with pre-declared expressibility hypotheses. Corpus tasks have no family oracle \u2192 differential skipped; admission is gated by static + property evidence on the declared example plus adversarial cases. 'Not admitted' conflates opset gaps with proposer failures \u2014 the gap taxonomy distinguishes them via the pre-classified blocking_gap where confirmed.",
+  "backend_kind": "real-api",
+  "proposer": "racmaas:claude-haiku-4-5",
+  "coverage": "2/15",
+  "hypothesis_confirmations": "10/15",
+  "class_coverage": {
+    "per-record reshaping": "2/6",
+    "conditional mapping (small fixed set)": "0/1",
+    "regex extraction": "0/1",
+    "dates": "0/1",
+    "aggregation-by-key": "0/1",
+    "number-to-string formatting": "0/1",
+    "stateful scan": "0/1",
+    "multi-list combination": "0/1",
+    "predicate composition in filters": "0/1",
+    "string templating with multiple fields": "0/1"
+  },
+  "gap_taxonomy": {
+    "unclassified (proposer failed)": 5,
+    "regex (host extraction from arbitrary URLs needs pattern matching beyond split)": 1,
+    "date ops (ISO to US format needs date parsing/formatting)": 1,
+    "group-by/count aggregation (needs key-value accumulation)": 1,
+    "number->string conversion with padding (no tostring op, no zero-padding)": 1,
+    "stateful scan (running totals need accumulation across elements)": 1,
+    "zip/element-wise combination of two lists": 1,
+    "filter predicates are single element ops; composing (contains AND length>N) needs predicate composition": 1,
+    "multi-field template rendering needs element-wise access to several record fields (single-element map binding)": 1
+  },
+  "outcomes": [
+    {
+      "task_id": "t01",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "compile failed: trace does not compile to a valid graph (3 error(s)): node 's1' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: key; node 's2' (op 'list.map'): ",
+      "duration_s": 3.9
+    },
+    {
+      "task_id": "t02",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 9.6
+    },
+    {
+      "task_id": "t03",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "compile failed: trace does not compile to a valid graph (1 error(s)): node 's3' (op 'list.filter'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 element op is missing",
+      "duration_s": 10.0
+    },
+    {
+      "task_id": "t04",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "compile failed: trace does not compile to a valid graph (1 error(s)): node 's1' (op 'list.filter'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: threshold",
+      "duration_s": 7.1
+    },
+    {
+      "task_id": "t05",
+      "class": "conditional mapping (small fixed set)",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 8.8
+    },
+    {
+      "task_id": "t06",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 1.9
+    },
+    {
+      "task_id": "t07",
+      "class": "regex extraction",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "compile failed: trace does not compile to a valid graph (4 error(s)): node 's1' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: separator; node 's2' (op 'list.m",
+      "duration_s": 8.3
+    },
+    {
+      "task_id": "t08",
+      "class": "dates",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "compile failed: trace does not compile to a valid graph (1 error(s)): node 's1' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: new, old",
+      "duration_s": 11.7
+    },
+    {
+      "task_id": "t09",
+      "class": "aggregation-by-key",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 8.0
+    },
+    {
+      "task_id": "t10",
+      "class": "number-to-string formatting",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 9.4
+    },
+    {
+      "task_id": "t11",
+      "class": "stateful scan",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 7.0
+    },
+    {
+      "task_id": "t12",
+      "class": "multi-list combination",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 9.3
+    },
+    {
+      "task_id": "t13",
+      "class": "predicate composition in filters",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "compile failed: trace does not compile to a valid graph (1 error(s)): node 's1' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: predicates",
+      "duration_s": 10.0
+    },
+    {
+      "task_id": "t14",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 1.6
+    },
+    {
+      "task_id": "t15",
+      "class": "string templating with multiple fields",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 9.1
+    }
+  ],
+  "thresholds": {
+    "coverage_measured": true,
+    "gap_taxonomy_reported": true
+  },
+  "status": "complete",
+  "experiment_id": "e10-opset-expressiveness",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "47748b6"
+  }
+}

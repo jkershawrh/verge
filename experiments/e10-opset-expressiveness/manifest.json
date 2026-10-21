@@ -21,7 +21,7 @@
     "command": "uv run python -m experiments.e10_expressiveness.run",
     "entry": null
   },
-  "status": "declared",
+  "status": "complete",
   "success_thresholds": {
     "coverage_measured": true,
     "gap_taxonomy_reported": true,

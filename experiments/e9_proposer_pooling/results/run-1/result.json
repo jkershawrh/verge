@@ -1,0 +1,80 @@
+{
+  "scope": "REAL models (two local 7-8b families + frontier haiku via racmaas, D-015 bounded use). Frozen dataset; temperature 0; hardware-nondeterministic rates. Phase A: pooled registry with cheap-first fallback (fresh engine per proposer on one root \u2014 predecessor capabilities serve by registry hit). Phase B: isolated per-proposer registries, pairwise behavioral equivalence of independently admitted graphs.",
+  "backend_kind": "real-api",
+  "phase_a_pooling": {
+    "closed_by": {
+      "data.list.reverse_words": "granite3.3:8b",
+      "data.number.abs_sum": "granite3.3:8b",
+      "data.string.upper_join": "granite3.3:8b",
+      "data.list.sort_words": "qwen2.5:7b",
+      "data.string.normalize_email_list": "racmaas:claude-haiku-4-5"
+    },
+    "union_coverage": "5/5",
+    "per_proposer": {
+      "granite3.3:8b": {
+        "closed": [
+          "data.list.reverse_words",
+          "data.number.abs_sum",
+          "data.string.upper_join"
+        ],
+        "llm_calls": 5,
+        "llm_tokens": 9050,
+        "duration_s": 205.9
+      },
+      "qwen2.5:7b": {
+        "closed": [
+          "data.list.sort_words"
+        ],
+        "llm_calls": 1,
+        "llm_tokens": 1543,
+        "duration_s": 260.8
+      },
+      "racmaas:claude-haiku-4-5": {
+        "closed": [
+          "data.string.normalize_email_list"
+        ],
+        "llm_calls": 1,
+        "llm_tokens": 1841,
+        "duration_s": 2.6
+      }
+    },
+    "reuse_correct": "50/50",
+    "reuse_llm_calls": 0
+  },
+  "phase_b_equivalence": {
+    "granite3.3:8b vs qwen2.5:7b": {
+      "data.list.reverse_words": "not comparable",
+      "data.list.sort_words": "not comparable",
+      "data.number.abs_sum": "10/10",
+      "data.string.normalize_email_list": "not comparable",
+      "data.string.upper_join": "10/10"
+    },
+    "granite3.3:8b vs racmaas:claude-haiku-4-5": {
+      "data.list.reverse_words": "10/10",
+      "data.list.sort_words": "not comparable",
+      "data.number.abs_sum": "10/10",
+      "data.string.normalize_email_list": "not comparable",
+      "data.string.upper_join": "10/10"
+    },
+    "qwen2.5:7b vs racmaas:claude-haiku-4-5": {
+      "data.list.reverse_words": "not comparable",
+      "data.list.sort_words": "10/10",
+      "data.number.abs_sum": "10/10",
+      "data.string.normalize_email_list": "not comparable",
+      "data.string.upper_join": "10/10"
+    }
+  },
+  "thresholds": {
+    "union_coverage == 1.0": true,
+    "reuse_zero_llm": true,
+    "equivalence_reported": true
+  },
+  "status": "pass",
+  "experiment_id": "e9-proposer-pooling",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "47748b6"
+  }
+}
