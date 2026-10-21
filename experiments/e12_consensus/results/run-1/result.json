@@ -1,0 +1,403 @@
+{
+  "scope": "REAL proposers (claude-haiku D-015; granite3.3:8b; qwen2.5:7b). Proposers see example input->expected (acceptance criteria) but no reference evaluator. Consensus = behavioral agreement with >=1 other proposer on unseen adversarial+seeded probes. Truth: families = hidden full references; corpus = example-only (weaker tier, flagged). False agreement = two proposers behaviorally agreeing on a wrong answer.",
+  "backend_kind": "real-api",
+  "n_tasks": 20,
+  "tasks_with_consensus": 5,
+  "consensus_precision": 1.0,
+  "tasks_with_false_agreements": 0,
+  "solo_correct_counts": {
+    "racmaas:claude-haiku-4-5": 7,
+    "granite3.3:8b": 4,
+    "qwen2.5:7b": 4
+  },
+  "results": [
+    {
+      "task_id": "fam-data.list.reverse_words",
+      "truth_tier": "full-reference",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "granite3.3:8b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [
+        "granite3.3:8b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_all_correct": true,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: agree",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "fam-data.list.sort_words",
+      "truth_tier": "full-reference",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_all_correct": true,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: agree",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "fam-data.number.abs_sum",
+      "truth_tier": "full-reference",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_all_correct": true,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: agree",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: agree",
+        "granite3.3:8b|qwen2.5:7b: agree"
+      ]
+    },
+    {
+      "task_id": "fam-data.string.normalize_email_list",
+      "truth_tier": "full-reference",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "format-fail"
+      },
+      "solo_correct": [
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ"
+      ]
+    },
+    {
+      "task_id": "fam-data.string.upper_join",
+      "truth_tier": "full-reference",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_all_correct": true,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: agree",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: agree",
+        "granite3.3:8b|qwen2.5:7b: agree"
+      ]
+    },
+    {
+      "task_id": "cor-t01",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t02",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t03",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t04",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t05",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "format-fail"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": []
+    },
+    {
+      "task_id": "cor-t06",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [
+        "granite3.3:8b",
+        "qwen2.5:7b",
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_all_correct": true,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: agree",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: agree",
+        "granite3.3:8b|qwen2.5:7b: agree"
+      ]
+    },
+    {
+      "task_id": "cor-t07",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t08",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "compile-fail",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t09",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t10",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t11",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t12",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "format-fail"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": []
+    },
+    {
+      "task_id": "cor-t13",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t14",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "format-fail",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [
+        "racmaas:claude-haiku-4-5"
+      ],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ"
+      ]
+    },
+    {
+      "task_id": "cor-t15",
+      "truth_tier": "example-only",
+      "statuses": {
+        "racmaas:claude-haiku-4-5": "ok",
+        "granite3.3:8b": "ok",
+        "qwen2.5:7b": "ok"
+      },
+      "solo_correct": [],
+      "consensus_admitted": [],
+      "consensus_all_correct": false,
+      "false_agreements": [],
+      "pairwise": [
+        "racmaas:claude-haiku-4-5|granite3.3:8b: differ",
+        "racmaas:claude-haiku-4-5|qwen2.5:7b: differ",
+        "granite3.3:8b|qwen2.5:7b: differ"
+      ]
+    }
+  ],
+  "status": "complete",
+  "experiment_id": "e12-consensus",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "e87dbf7"
+  }
+}

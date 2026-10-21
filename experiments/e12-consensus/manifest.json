@@ -1,22 +1,31 @@
 {
+  "baselines": [
+    "single-proposer admission (claude only)",
+    "single-proposer admission (best local)"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "prompt_template v3",
+    "temperature=0",
+    "probe set = seeded + adversarial catalogue",
+    "proposer set (claude-haiku, granite3.3:8b, qwen2.5:7b)"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
   "experiment_id": "e12-consensus-oracle",
-  "hypothesis": "For tasks without declared oracles, behavioral agreement between independently-proposing models on probe inputs can serve as admission evidence: consensus-admitted capabilities have high precision against hidden ground truth, and the false-agreement rate (two models wrong in the same way) is measurable and low relative to single-proposer error — quantifying the risk of replacing hand-written oracles with cross-proposer consensus.",
-  "baselines": ["single-proposer admission (claude only)", "single-proposer admission (best local)"],
-  "frozen_dataset": {
-    "path": "../e10-opset-expressiveness/corpus.json",
-    "sha256": "see e10 manifest (shared frozen 15-task corpus)",
-    "n_cases": 15
-  },
-  "controlled_variables": ["opset_version", "prompt_template v3", "temperature=0", "probe set = seeded + adversarial catalogue", "proposer set (claude-haiku, granite3.3:8b, qwen2.5:7b)"],
-  "success_thresholds": {
-    "consensus_precision_reported": true,
-    "false_agreement_cases_documented": true
-  },
   "failure_thresholds": {},
+  "frozen_dataset": {
+    "n_cases": 15,
+    "path": "../e10-opset-expressiveness/corpus.json",
+    "sha256": "see e10 manifest (shared frozen 15-task corpus)"
+  },
+  "hypothesis": "For tasks without declared oracles, behavioral agreement between independently-proposing models on probe inputs can serve as admission evidence: consensus-admitted capabilities have high precision against hidden ground truth, and the false-agreement rate (two models wrong in the same way) is measurable and low relative to single-proposer error \u2014 quantifying the risk of replacing hand-written oracles with cross-proposer consensus.",
   "runner": {
     "command": "uv run python -m experiments.e12_consensus.run",
     "entry": null
   },
-  "created_at": "2026-10-21T00:00:00Z",
-  "status": "declared"
+  "status": "complete",
+  "success_thresholds": {
+    "consensus_precision_reported": true,
+    "false_agreement_cases_documented": true
+  }
 }
