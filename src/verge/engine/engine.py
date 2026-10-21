@@ -85,7 +85,31 @@ class VergeEngine:
         self._principal = principal or policy_id
         self._verify_n = verify_n_cases
         self._authorization_check = authorization_check
-        self._authorized_families: set[str] = set()
+        self._authorized_families = self._bootstrap_authorized_families()
+
+    def _bootstrap_authorized_families(self) -> set[str]:
+        """Recover authorized families from the registry ledger.
+
+        Persistence: a fresh engine on an existing registry must see existing
+        authority — otherwise capabilities would be invisible to new engine
+        instances (cross-backend transfer, restarts). Tolerates registries
+        without a ledger (test fakes)."""
+        families: set[str] = set()
+        ledger = getattr(self._registry, "ledger", None)
+        if ledger is None:
+            return families
+        status_by_cid: dict[str, str] = {}
+        for record in ledger.iter_records():
+            cid = record.get("capability_id")
+            if cid is not None:
+                status_by_cid[cid] = record.get("to_status", "")
+        for cid, status in status_by_cid.items():
+            if status != "authorized":
+                continue
+            manifest = self._registry.get(cid)
+            if manifest is not None:
+                families.add(manifest["task_signature"]["task_type"])
+        return families
 
     def _is_authorized(self, capability_id: str) -> bool:
         """Authorization decision. When an authorization_check is injected
@@ -202,17 +226,21 @@ class VergeEngine:
         graph_dig = self._graph_digest(graph)
         self._cost(task_id, "compile", time.monotonic() - t0)
 
-        # L6: verification (static + property + differential).
+        # L6: verification (static + property + differential). Runners are
+        # injected; `now` threads through so evidence timestamps (and hence
+        # content-addressed ids) stay deterministic for fixed inputs.
         t0 = time.monotonic()
-        static_ev = self._run_static(graph=graph, graph_validator=self._graph_validator)
+        static_ev = self._run_static(
+            graph=graph, graph_validator=self._graph_validator, now=now
+        )
         property_ev = self._run_property(
             graph=graph, task=task, executor=self._executor,
-            n_generated=self._verify_n, seed=seed,
+            n_generated=self._verify_n, seed=seed, now=now,
         )
         oracle = lambda inp: self._backend.reference(task["task_type"], inp)  # noqa: E731
         differential_ev = self._run_differential(
             graph=graph, reference=oracle, task=task,
-            executor=self._executor, n_cases=self._verify_n, seed=seed,
+            executor=self._executor, n_cases=self._verify_n, seed=seed, now=now,
         )
         evidences = [static_ev, property_ev, differential_ev]
         gates = self._evaluate_gates(evidences)
@@ -231,10 +259,28 @@ class VergeEngine:
                 error=f"verification gates failed: {reasons}",
             )
 
-        # L3/L7/L9: admit → qualify → authorize.
+        # L3/L7/L9: admit → (reactivate if previously revoked) → qualify →
+        # authorize. Revoked identical content is NOT silently resurrected:
+        # it reactivates only because fresh verification just passed, and the
+        # reactivation is a ledger-recorded promotion with its own reason.
         manifest = self._build_manifest(task, trace, graph, graph_dig, evidences, now)
         capability_id = self._registry.admit(manifest, graph, evidences)
         evidence_ids = [e["evidence_id"] for e in evidences]
+
+        current_status = (
+            (self._registry.get(capability_id) or {})
+            .get("authority", {})
+            .get("status")
+        )
+        if current_status == "revoked":
+            reactivate = self._promotion(
+                capability_id, "reactivate", "revoked", "candidate",
+                evidence_ids, gates["satisfied"],
+                "Identical content re-derived and re-verified after "
+                "revocation; reactivated under fresh verification evidence.",
+                now,
+            )
+            self._registry.update_authority(reactivate)
 
         qualify = self._promotion(
             capability_id, "qualify", "candidate", "qualified",

@@ -66,7 +66,12 @@ def _chain(input_key: str, output_key: str, chain: list[tuple[str, dict]]) -> St
         prev = "s0"
         for i, (op, extra_inputs, config) in enumerate(chain, start=1):
             sid = f"s{i}"
-            main_port = "list" if op in ("list.sort", "list.reverse", "list.sum", "string.join") else "value"
+            if op == "string.join":
+                main_port = "list"
+            elif op.startswith("list."):
+                main_port = "l"  # canonical opset port (list alias only on map/filter)
+            else:
+                main_port = "value"
             inputs = {main_port: {"ref": f"${prev}"}}
             inputs.update(extra_inputs)
             steps.append(_step(sid, op, inputs, config))

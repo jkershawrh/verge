@@ -37,6 +37,12 @@ and remain fully resource-guarded: the internal evaluation choke point
 threads the caller's guard through every nesting level, so every element
 application at every depth is counted and timeout-checked.
 
+Compatibility alias: ``list.map`` and ``list.filter`` declare their list
+port as ``l`` (the v1.0.0 signature), and additionally accept ``list`` as
+an alias for that port because the frozen contract example
+``contracts/examples/graph.valid.json`` uses ``list``. Providing both is
+an error; :func:`op_signature` reports only the canonical ``l``.
+
 ``logic.select`` is EAGER by construction: the interpreter resolves every
 input port of a node before applying the op, so both branches are evaluated
 (and counted) first; only then does select pick one.
@@ -383,15 +389,16 @@ def _op_list_flatten(i: dict, c: dict) -> Any:
 
 
 def _op_list_sum(i: dict, c: dict) -> Any:
-    total: Any = 0
     for idx, element in enumerate(i["l"]):
         if not _is_number(element):
             raise OpError(
                 "type_mismatch",
                 f"list.sum: elements must be numbers, got {_type_name(element)} at index {idx}",
             )
-        total = total + element
-    return total
+    # Use the CPython built-in so op arithmetic is bit-identical to the
+    # platform's reference oracles (CPython >= 3.12 sum() uses Neumaier
+    # compensated summation for floats; a manual fold diverges by ULPs).
+    return sum(i["l"])
 
 
 def _op_map_get(i: dict, c: dict) -> Any:

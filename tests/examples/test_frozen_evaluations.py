@@ -67,15 +67,25 @@ def wired(tmp_path):
 
 def test_frozen_e2_first_and_second_pass(wired):
     """Frozen outcome: every declared e2 case passes on first submission
-    (generative, 1 LLM call) and again on resubmission (registry, 0 calls)."""
+    and again on resubmission. The FIRST case of each family is generative
+    (1 LLM call, creates the capability); every subsequent case of the same
+    family is served from the registry (0 LLM calls) — the accumulation
+    hypothesis, measured on frozen data."""
     cases = _load(REPO / "experiments" / "e2-selfcompile" / "dataset.jsonl")
     assert len(cases) == 40  # frozen dataset size
+    seen_families: set[str] = set()
     for case in cases:
         task = _task_for(case)
         r1 = wired.engine.submit(task, now=NOW, seed=0)
         assert r1.status == "ok", f"{case['case_id']}: {r1.error}"
         assert r1.output == case["expected"], case["case_id"]
-        assert r1.llm_calls == 1, case["case_id"]
+        if case["task_type"] not in seen_families:
+            assert r1.llm_calls == 1, case["case_id"]
+            assert r1.created_capability is True, case["case_id"]
+            seen_families.add(case["task_type"])
+        else:
+            assert r1.llm_calls == 0, case["case_id"]
+            assert r1.lane == "registry", case["case_id"]
         r2 = wired.engine.submit(task, now=NOW, seed=0)
         assert r2.status == "ok", case["case_id"]
         assert r2.output == case["expected"], case["case_id"]

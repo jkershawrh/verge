@@ -67,12 +67,14 @@ ALL_FAMILIES = [
 def test_capability_journey_full_lifecycle(tmp_path, family):
     """Journey per family: novel → verified → authorized → reused → revoked."""
     wired = _wired(tmp_path)
-    example = _reference(family, {"emails": [" A@B.com "]} if "email" in family
-                             else ({"values": [-1, 2]} if "abs" in family
-                                   else {"words": [" b", "a "]}))
+    if "email" in family:
+        task_input = {"emails": ["  Alice@Example.COM ", "bob@example.com"]}
+    elif "abs" in family:
+        task_input = {"values": [-1, 2, -3]}
+    else:
+        task_input = {"words": ["  banana", "apple", " cherry "]}
 
-    task = _task(family, json.loads(json.dumps(list(example.values())[0]))
-                 if isinstance(example, dict) else example)
+    task = _task(family, task_input)
 
     # 1. Novel task: generative lane, 1 LLM call, correct output.
     r1 = wired.engine.submit(task, now=NOW, seed=0)

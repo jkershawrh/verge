@@ -2,11 +2,12 @@
 
 Strategy:
 - **Simple shapes** (object whose properties are string / array-of-string /
-  number / boolean) are synthesized directly: strings from a fixed alphabet,
-  arrays of length 0..8, small ints/floats.
+  array-of-number / array-of-integer / number / boolean) are synthesized
+  directly: strings from a fixed alphabet, arrays of length 0..8, small
+  ints/floats.
 - **Deeper shapes** are produced by *mutating declared case inputs*
-  (drop / duplicate / flip-case / trim elements, plus scalar flips) so
-  generated cases stay schema-plausible.
+  (drop / duplicate / flip-case / trim / replace elements, plus scalar
+  flips) so generated cases stay schema-plausible.
 
 Every candidate is validated against ``input_schema`` (draft 2020-12);
 invalid candidates are discarded and regenerated within a bounded attempt
@@ -172,7 +173,10 @@ def _is_simple_property(prop: Any) -> bool:
         return True
     if prop_type == "array":
         items = prop.get("items")
-        return isinstance(items, dict) and items.get("type") == "string"
+        return (
+            isinstance(items, dict)
+            and items.get("type") in _SIMPLE_SCALAR_TYPES
+        )
     return False
 
 
@@ -196,8 +200,10 @@ def _synthesize_property(prop: dict, rng: random.Random) -> Any:
     if prop_type == "boolean":
         return rng.random() < 0.5
     if prop_type == "array":
+        items_type = prop.get("items", {}).get("type", "string")
         return [
-            _random_string(rng) for _ in range(rng.randint(0, _MAX_ARRAY_LEN))
+            _synthesize_property({"type": items_type}, rng)
+            for _ in range(rng.randint(0, _MAX_ARRAY_LEN))
         ]
     return None
 
@@ -214,12 +220,24 @@ def _mutate(value: Any, rng: random.Random) -> Any:
 
 
 def _mutate_in_place(value: Any, rng: random.Random) -> Any:
+    if isinstance(value, dict):
+        if not value:
+            return value
+        key = rng.choice(list(value))
+        if rng.random() < 0.25:
+            del value[key]  # may violate "required" — validation will reject
+        else:
+            value[key] = _mutate_in_place(value[key], rng)
+        return value
+
     if isinstance(value, list):
         if not value:
             return value
         index = rng.randrange(len(value))
         element = value[index]
-        op = rng.choice(("drop", "duplicate", "flip_case", "trim", "mutate_element"))
+        op = rng.choice(
+            ("drop", "duplicate", "flip_case", "trim", "mutate_element", "replace")
+        )
         if op == "drop":
             del value[index]
         elif op == "duplicate":
@@ -234,18 +252,12 @@ def _mutate_in_place(value: Any, rng: random.Random) -> Any:
                 element.strip() if isinstance(element, str)
                 else _mutate_in_place(element, rng)
             )
+        elif op == "replace" and isinstance(element, str):
+            # fresh content, preserved structure: keeps the case schema-plausible
+            # (validation-gated) while enlarging the distinct-case space
+            value[index] = _random_string(rng)
         else:
             value[index] = _mutate_in_place(element, rng)
-        return value
-
-    if isinstance(value, dict):
-        if not value:
-            return value
-        key = rng.choice(list(value))
-        if rng.random() < 0.5:
-            del value[key]  # may violate "required" — validation will reject
-        else:
-            value[key] = _mutate_in_place(value[key], rng)
         return value
 
     if isinstance(value, bool):  # before int: bool is an int subclass

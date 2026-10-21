@@ -67,11 +67,26 @@ DECLARED_DEEP = [
         "input": {
             "user": {
                 "name": "Alice",
-                "emails": ["Alice@Example.COM", "bob@example.com"],
+                "emails": [
+                    "Alice@Example.COM",
+                    "bob@example.com",
+                    "carol@example.com",
+                    "dave@Example.com",
+                    "erin@example.com",
+                    "frank@Example.COM",
+                ],
             }
         },
     },
-    {"name": "seed-1", "input": {"user": {"name": "Bob", "emails": []}}},
+    {
+        "name": "seed-1",
+        "input": {
+            "user": {
+                "name": "Bob",
+                "emails": ["bob@example.com", "robert@Example.com"],
+            }
+        },
+    },
 ]
 
 

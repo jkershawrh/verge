@@ -87,6 +87,17 @@ def step_submit_again(context):
     _submit(context)
 
 
+@when("a task of that family is submitted")
+@when("a task of that family is submitted to the engine")
+def step_submit_family_task(context):
+    from verge.backends.families import FAMILIES
+
+    family = context.family
+    context.task_input = FAMILIES[family]["example_input"]
+    context.task = _build_task(family, context.task_input)
+    _submit(context)
+
+
 @then('the submission status is "{status}"')
 def step_status(context, status):
     assert context.result.status == status, (
@@ -142,7 +153,7 @@ def step_rejected_contract(context):
 @then('the cost ledger records at least the components "{components}"')
 def step_cost_components(context, components):
     recorded = {e["component"] for e in context.engine.cost_ledger.snapshot()}
-    expected = {c.strip() for c in components.split(",")}
+    expected = {c.strip().strip('"') for c in components.split(",")}
     assert expected <= recorded, f"missing components: {expected - recorded}"
 
 
@@ -186,6 +197,7 @@ def step_sabotaged_backend(context, family):
     from verge.backends import make_alpha
     from verge.wiring import build_engine
 
+    context.family = family
     backend = _SabotagedBackend(make_alpha(), family, "number.abs", "core.identity")
     wired = build_engine(
         root=context.root, backend=backend,
@@ -231,7 +243,7 @@ def _admit_unverified_candidate(context, family):
 
     fam = FAMILIES[family]
     graph = json.loads(
-        (Path(__file__).resolve().parents[3]
+        (Path(__file__).resolve().parents[4]
          / "contracts" / "examples" / "graph.valid.json").read_text()
     )
     body = {

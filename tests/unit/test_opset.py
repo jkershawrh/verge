@@ -253,6 +253,10 @@ def test_bad_inputs_raise_only_operror(op):
         if expected in _WRONG_FOR_TYPE
     }
     if not inputs:  # all-any ports: force canonicalization failure instead
+        # core.identity is total by design (any -> any); every other all-any
+        # op (compare.eq/ne, logic.select) rejects non-JSON values.
+        if op == "core.identity":
+            pytest.skip("core.identity accepts any value by design")
         inputs = {port: object() for port in sig["inputs"]}
     with pytest.raises(OpError):
         evaluate_op(op, inputs, {})
@@ -300,7 +304,7 @@ def test_string_slice_python_semantics():
     assert evaluate_op("string.slice", {"value": "hello", "start": -4, "end": -1}, {}) == "ell"
     assert evaluate_op("string.slice", {"value": "hello", "start": 2, "end": 99}, {}) == "llo"
     # integral floats coerce; non-integral indices are rejected
-    assert evaluate_op("string.slice", {"value": "hello", "start": 1.0, "end": 3.0}, {}) == "ell"
+    assert evaluate_op("string.slice", {"value": "hello", "start": 1.0, "end": 3.0}, {}) == "el"
     with pytest.raises(OpError):
         evaluate_op("string.slice", {"value": "hello", "start": 1.5, "end": 3}, {})
 
@@ -419,3 +423,13 @@ def test_higher_order_config_errors(config):
     with pytest.raises(OpError) as ei:
         evaluate_op("list.map", {"l": [1]}, config)
     assert ei.value.kind in {"config", "unknown_op"}
+
+
+def test_list_map_accepts_list_port_alias_from_contract_example():
+    # contracts/examples/graph.valid.json binds the port as "list"; the
+    # canonical v1.0.0 signature name is "l". Both must work.
+    assert evaluate_op("list.map", {"list": [1, 2]}, {"op": "number.negate"}) == [-1, -2]
+    assert evaluate_op("list.filter", {"list": [1, 2, 3]}, {"op": "compare.gt", "config": {"b": 1}}) == [2, 3]
+    with pytest.raises(OpError) as ei:  # providing both is a conflict
+        evaluate_op("list.map", {"l": [1], "list": [2]}, {"op": "core.identity"})
+    assert ei.value.kind == "unknown_port"

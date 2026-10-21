@@ -179,6 +179,14 @@ def _ensure_acyclic(node_ids: set[str], deps: dict[str, tuple[str, ...]]) -> Non
         )
 
 
+def _alias_for(spec, canonical_port: str) -> str | None:
+    """Reverse alias lookup: the accepted alias name for a canonical port."""
+    for alias, canonical in spec.aliases.items():
+        if canonical == canonical_port:
+            return alias
+    return None
+
+
 def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[str, ...]]]:
     """Full structural validation; returns (node map, dependency edges)."""
     if not isinstance(graph, dict):
@@ -216,8 +224,9 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
         if not isinstance(inputs, dict):
             raise OpError("structural", f"node '{nid}': inputs must be an object")
         declared_ports = opset._REGISTRY[op].inputs
+        aliases = opset._REGISTRY[op].aliases
         for port, value in inputs.items():
-            if port not in declared_ports:
+            if port not in declared_ports and port not in aliases:
                 raise OpError(
                     "structural",
                     f"unknown port '{port}' for op '{op}' in node '{nid}'",
@@ -230,14 +239,25 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
 
     deps: dict[str, tuple[str, ...]] = {}
     for nid, node in node_map.items():
+        spec = opset._REGISTRY[node["op"]]
+        node_inputs = node["inputs"]
         node_deps: list[str] = []
-        for port, value in node["inputs"].items():
-            if isinstance(value, dict) and set(value) == {"ref"} and value["ref"].startswith("$"):
-                target = value["ref"][1:]
+        # Signature port order (aliases as fallback) fixes the order in
+        # which dependencies are evaluated — deterministic by construction.
+        for port in spec.inputs:
+            raw_port = port
+            raw = node_inputs.get(port)
+            if raw is None:
+                alias = _alias_for(spec, port)
+                if alias is not None:
+                    raw_port = alias
+                    raw = node_inputs.get(alias)
+            if isinstance(raw, dict) and set(raw) == {"ref"} and raw["ref"].startswith("$"):
+                target = raw["ref"][1:]
                 if target not in node_map:
                     raise OpError(
                         "structural",
-                        f"dangling reference '{value['ref']}' in node '{nid}' port '{port}'",
+                        f"dangling reference '{raw['ref']}' in node '{nid}' port '{raw_port}'",
                     )
                 node_deps.append(target)
         deps[nid] = tuple(node_deps)
@@ -326,7 +346,8 @@ class _Engine:
                 self._apply_node(nid)
             else:
                 stack.append((nid, True))
-                for dep in self._deps[nid]:
+                # Push reversed so dependencies pop in signature port order.
+                for dep in reversed(self._deps[nid]):
                     if dep not in self._memo:
                         stack.append((dep, False))
         return self._memo[root]
@@ -335,21 +356,27 @@ class _Engine:
         node = self._nodes[nid]
         op = node["op"]
         config = node.get("config", {})
+        spec = opset._REGISTRY[op]
         try:
             # Signature port order fixes resolution order deterministically.
             # Resolving ALL ports first makes logic.select eager by construction.
             node_inputs = node["inputs"]
             inputs = {}
-            for port in opset._REGISTRY[op].inputs:
+            for port in spec.inputs:
                 if port in node_inputs:
                     value = node_inputs[port]
-                    if isinstance(value, dict):
-                        if "ref" in value:
-                            inputs[port] = self._resolve_ref(value["ref"])
-                        else:
-                            inputs[port] = value["literal"]
+                else:
+                    alias = _alias_for(spec, port)
+                    if alias is None or alias not in node_inputs:
+                        continue
+                    value = node_inputs[alias]
+                if isinstance(value, dict):
+                    if "ref" in value:
+                        inputs[port] = self._resolve_ref(value["ref"])
                     else:
-                        inputs[port] = value
+                        inputs[port] = value["literal"]
+                else:
+                    inputs[port] = value
             result = opset._evaluate(op, inputs, config, self._limiter.check)
         except OpError as exc:
             if exc.node is None:

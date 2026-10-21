@@ -4,6 +4,15 @@ This is the only place where concrete implementations meet. Every component
 is imported here and injected into VergeEngine; the engine itself never
 imports IR/runtime/verification directly (D-009).
 
+Adapters in this module reconcile the verification engine's REPORT/EVIDENCE
+distinction (Agent D design decision 2): ``run_static`` returns a full
+evidence record; the property/differential runners return reports carrying
+``uncheckable_properties`` etc., which the evidence contract forbids. The
+wrappers below convert reports to contract-valid evidence records via
+``build_evidence`` + ``contract_outcome``, and restamp ``created_at`` with
+the engine-provided ``now`` so content-addressed ids stay deterministic for
+fixed inputs.
+
 The authorization check is LEDGER-AUTHORITATIVE (D-010): a capability is
 executable only when the promotion-ledger replay says 'authorized', so a
 tampered manifest projection cannot resurrect a revoked capability.
@@ -12,8 +21,11 @@ tampered manifest projection cannot resurrect a revoked capability.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from verge.hashing import digest_json
 
 
 @dataclass
@@ -21,6 +33,45 @@ class WiredEngine:
     engine: Any
     registry: Any
     root: Path
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _to_evidence(report: dict, *, created_at: str) -> dict:
+    """Convert a verification RUNNER REPORT into a contract-valid evidence
+    record. The report's honesty content (uncheckable properties, scope
+    limits) travels in its claim_scope, which is preserved verbatim."""
+    from verge.verification import build_evidence, contract_outcome
+
+    return build_evidence(
+        kind=report["kind"],
+        verdict=report["verdict"],
+        capability_id=None,
+        graph_ref=report["graph_ref"],
+        cases=report["cases"],
+        outcome=contract_outcome(report["outcome"]),
+        verifier_identity="verge.wiring:verification-adapter",
+        verifier_kind="unit-test",
+        independence_claim=(
+            "Verification runners are injected modules, independent of the "
+            "graph author and the backend, but run in the same process as "
+            "the VERGE platform code."
+        ),
+        claim_scope=report["claim_scope"],
+        created_at=created_at,
+    )
+
+
+def _restamp(record: dict, now: str | None) -> dict:
+    """Restamp an evidence record's created_at deterministically and
+    recompute its content-addressed evidence_id."""
+    if now is None:
+        return record
+    body = {k: v for k, v in record.items() if k != "evidence_id"}
+    body["created_at"] = now
+    return {"evidence_id": digest_json(body), **body}
 
 
 def build_engine(
@@ -38,7 +89,10 @@ def build_engine(
     from verge.ir import graph_digest, validate_graph
     from verge.registry import CapabilityRegistry
     from verge.runtime import ExecutionLimits, execute_graph, list_ops, op_signature
+    from verge.runtime.opset import OPSET_VERSION
     from verge.verification import (
+        build_evidence,
+        contract_outcome,
         evaluate_gates,
         run_differential,
         run_property_tests,
@@ -58,6 +112,32 @@ def build_engine(
     def authorization_check(capability_id: str) -> bool:
         return ledger_authoritative_status(registry, capability_id) == "authorized"
 
+    def static_adapter(graph: dict, *, graph_validator, now: str | None = None) -> dict:
+        record = run_static(
+            graph=graph, graph_validator=graph_validator, opset_version=OPSET_VERSION
+        )
+        return _restamp(record, now)
+
+    def property_adapter(
+        graph: dict, *, task: dict, executor, n_generated: int, seed: int,
+        now: str | None = None,
+    ) -> dict:
+        report = run_property_tests(
+            graph=graph, task=task, executor=executor,
+            n_generated=n_generated, seed=seed,
+        )
+        return _to_evidence(report, created_at=now or _now_iso())
+
+    def differential_adapter(
+        graph: dict, *, reference, task: dict, executor, n_cases: int, seed: int,
+        now: str | None = None,
+    ) -> dict:
+        report = run_differential(
+            graph=graph, reference=reference, task=task,
+            executor=executor, n_cases=n_cases, seed=seed,
+        )
+        return _to_evidence(report, created_at=now or _now_iso())
+
     engine = VergeEngine(
         registry=registry,
         backend=backend or make_alpha(),
@@ -65,9 +145,9 @@ def build_engine(
         graph_validator=validate_graph,
         graph_digest=graph_digest,
         executor=executor,
-        run_static=run_static,
-        run_property=run_property_tests,
-        run_differential=run_differential,
+        run_static=static_adapter,
+        run_property=property_adapter,
+        run_differential=differential_adapter,
         evaluate_gates=evaluate_gates,
         execution_log=execution_log,
         policy_id=policy_id,
