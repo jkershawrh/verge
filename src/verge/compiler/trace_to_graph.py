@@ -40,7 +40,7 @@ from verge.ir.graph import validate_graph
 
 TRACE_CONTRACT_ID = "verge.trace"
 IR_VERSION = "1.0.0"
-DEFAULT_OPSET_VERSION = "1.0.0"
+DEFAULT_OPSET_VERSION = None  # None → use the runtime's current version
 
 
 def compile_trace_with_errors(
@@ -50,6 +50,9 @@ def compile_trace_with_errors(
     opset_version: str = DEFAULT_OPSET_VERSION,
 ) -> tuple[dict | None, list[str]]:
     """Non-raising compile: ``(canonical_graph, [])`` or ``(None, errors)``."""
+    if opset_version is None:
+        from verge.runtime.opset import OPSET_VERSION
+        opset_version = str(OPSET_VERSION)
     contract_errors = validation_errors(trace, TRACE_CONTRACT_ID)
     if contract_errors:
         return None, [f"trace contract violation: {e}" for e in contract_errors]
@@ -99,6 +102,9 @@ def compile_trace(
 
     The exception message carries the full error list.
     """
+    if opset_version is None:
+        from verge.runtime.opset import OPSET_VERSION
+        opset_version = str(OPSET_VERSION)
     graph, errors = compile_trace_with_errors(
         trace,
         opset_signatures=opset_signatures,

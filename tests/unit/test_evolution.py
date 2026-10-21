@@ -212,7 +212,7 @@ def test_commutative_swap_changes_digest_not_behavior():
     swapped = swaps[0]
     # different structural identity, same behavior, honest pin (no new features)
     assert graph_digest(swapped) != graph_digest(graph)
-    assert swapped["opset_version"] == "1.0.0"
+    assert swapped["opset_version"] == "1.2.0"  # current runtime default
     assert _outputs(swapped, _EMAIL_INPUTS) == _outputs(graph, _EMAIL_INPUTS)
 
 

@@ -137,7 +137,7 @@ def test_compile_golden_trace():
     assert graph["nodes"][1]["config"] == {"op": "string.trim"}
     assert graph["output_binding"] == {"ref": "$n1"}
     assert graph["ir_version"] == "1.0.0"
-    assert graph["opset_version"] == "1.0.0"
+    assert graph["opset_version"] == "1.2.0"  # defaults to current runtime version
     # the compiled result must itself be a valid graph
     assert validate_graph(graph, opset_signatures=OPSET) == []
 
@@ -208,7 +208,7 @@ def test_compile_step_referencing_later_declared_step():
 def test_default_opset_version_and_custom():
     from verge.compiler import compile_trace
 
-    assert compile_trace(GOLDEN_TRACE)["opset_version"] == "1.0.0"
+    assert compile_trace(GOLDEN_TRACE)["opset_version"] == "1.2.0"  # current default
     assert compile_trace(GOLDEN_TRACE, opset_version="9.9.9")["opset_version"] == "9.9.9"
 
 
