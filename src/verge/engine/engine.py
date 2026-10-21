@@ -66,6 +66,7 @@ class VergeEngine:
         principal: str | None = None,
         verify_n_cases: int = 50,
         authorization_check: Callable[[str], bool] | None = None,
+        selection_policy: Callable[[list], dict] | None = None,
     ):
         from verge.economics import CostLedger
 
@@ -85,7 +86,19 @@ class VergeEngine:
         self._principal = principal or policy_id
         self._verify_n = verify_n_cases
         self._authorization_check = authorization_check
+        self._selection_policy = selection_policy
         self._authorized_families = self._bootstrap_authorized_families()
+
+    def _reactivation_allowed(self, capability_id: str) -> bool:
+        """Permanent revocation (content blacklist) blocks re-admission even
+        after fresh verification (R-13). Fail CLOSED on unknown state."""
+        checker = getattr(self._registry, "revocation_class", None)
+        if checker is None:
+            return True  # registry without revocation classes: advisory only
+        try:
+            return checker(capability_id) != "permanent"
+        except Exception:
+            return False
 
     def _bootstrap_authorized_families(self) -> set[str]:
         """Recover authorized families from the registry ledger.
@@ -156,7 +169,11 @@ class VergeEngine:
         if not authorized:
             return None  # signature miss (or nothing authorized) → generative
 
-        capability = authorized[0]
+        capability = (
+            self._selection_policy(authorized)
+            if self._selection_policy is not None
+            else authorized[0]
+        )
         return self._execute_capability(capability, task, task_id, now, lane="registry")
 
     def _execute_capability(
@@ -273,6 +290,17 @@ class VergeEngine:
             .get("status")
         )
         if current_status == "revoked":
+            if not self._reactivation_allowed(capability_id):
+                return EngineResult(
+                    status="error",
+                    lane="generative",
+                    llm_calls=1,
+                    evidence_ids=evidence_ids,
+                    error=(
+                        "permanent revocation: identical content is "
+                        "blacklisted and cannot be re-admitted (R-13)"
+                    ),
+                )
             reactivate = self._promotion(
                 capability_id, "reactivate", "revoked", "candidate",
                 evidence_ids, gates["satisfied"],

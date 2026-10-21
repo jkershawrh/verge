@@ -54,10 +54,13 @@ def stubs():
             self.graphs = {}
 
         def admit(self, manifest, graph, evidence):
-            self.manifests[manifest["capability_id"]] = manifest
-            self.status[manifest["capability_id"]] = "candidate"
+            cid = manifest["capability_id"]
+            if cid in self.manifests:
+                return cid  # idempotent, mirroring the real registry
+            self.manifests[cid] = manifest
+            self.status[cid] = "candidate"
             self.graphs[manifest["implementation"]["graph_ref"]] = graph
-            return manifest["capability_id"]
+            return cid
 
         def get(self, cid):
             return self.manifests.get(cid)
@@ -80,6 +83,14 @@ def stubs():
         def update_authority(self, record):
             self.promotions.append(record)
             self.status[record["capability_id"]] = record["to_status"]
+            manifest = self.manifests.get(record["capability_id"])
+            if manifest is not None:
+                manifest["authority"]["status"] = record["to_status"]
+                manifest["authority"].setdefault("promotion_events", []).append(
+                    {"event_type": record["event_type"],
+                     "recorded_at": record["recorded_at"],
+                     "record_ref": record["record_id"]}
+                )
             return record
 
         def authorized(self, cid):
@@ -327,6 +338,66 @@ def test_injected_authorization_check_overrides_projection():
     engine._authorization_check = lambda cid: False
     result = engine.submit(task, now=NOW, seed=0)
     assert result.lane == "generative"
+    assert result.llm_calls == 1
+
+
+def test_selection_policy_picks_among_authorized():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    # Inject a policy that would pick the LAST sorted capability (only one
+    # exists, but the seam must be exercised and honored).
+    engine._selection_policy = lambda matches: matches[-1]
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "ok"
+    assert result.lane == "registry"
+
+
+def _revoke_all(st, reason="test revocation"):
+    from verge.hashing import digest_json
+
+    for cid in list(st["registry"].status):
+        body = {
+            "capability_id": cid,
+            "event_type": "revoke",
+            "from_status": "authorized",
+            "to_status": "revoked",
+            "evidence": {"evidence_ids": [], "policy_id": "policy:default@1",
+                         "satisfied_gates": []},
+            "reason": reason,
+            "authority": {"principal": "human:test", "method": "human-approval"},
+            "recorded_at": NOW,
+        }
+        st["registry"].update_authority({"record_id": digest_json(body), **body})
+
+
+def test_permanent_revocation_blocks_reactivation():
+    st = stubs()
+    # FakeRegistry with revocation-class support (P4-A seam).
+    st["registry"].revocation_class = lambda cid: "permanent"
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    _revoke_all(st, "permanent-class revocation")
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "error"
+    assert "permanent" in (result.error or "").lower()
+    assert result.llm_calls == 1  # the backend ran; admission was refused
+
+
+def test_advisory_revocation_still_reactivates():
+    st = stubs()
+    st["registry"].revocation_class = lambda cid: "advisory"
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    _revoke_all(st, "advisory revocation")
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "ok"  # re-derived, re-verified, reactivated
     assert result.llm_calls == 1
 
 
