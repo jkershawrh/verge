@@ -1,26 +1,26 @@
 {
   "scope": "Measured wall-clock ms on this machine, simulated backend (tokens counted, NOT priced \u2014 no real API budget in use). Break-even uses measured compile+verify investment vs measured llm_solve avoidance; figures are prototype-scale, not production claims.",
   "cost_by_component_ms": {
-    "classify": 63.11895590624772,
-    "llm_solve": 1.7922920233104378,
-    "compile": 3.1642920075682923,
-    "verify": 29.513790999772027,
-    "execute": 2.009169038501568,
-    "lookup": 10.806667982251383
+    "classify": 100.33033695071936,
+    "llm_solve": 1.8230830028187484,
+    "compile": 3.107250973698683,
+    "verify": 29.074582998873666,
+    "execute": 2.0714170386781916,
+    "lookup": 11.300292972009629
   },
-  "total_ms": 110.40516795765143,
+  "total_ms": 147.70696393679827,
   "total_llm_calls": 5,
   "total_llm_tokens": 2224,
-  "cost_ms_per_verified_task": 1.8400861326275237,
+  "cost_ms_per_verified_task": 2.4617827322799712,
   "verified_tasks": 60,
   "per_family_investment_ms": {
-    "compile_plus_verify_first_task": 7.025333005003631,
-    "llm_solve_ms_first_task": 0.30945800244808197,
-    "execution_plus_lookup_ms_per_reuse": 0.19016645356631753,
+    "compile_plus_verify_first_task": 7.000958998105489,
+    "llm_solve_ms_first_task": 0.32750000536907464,
+    "execution_plus_lookup_ms_per_reuse": 0.19131445548158477,
     "tokens_per_llm_call": 446
   },
-  "net_saving_per_reused_task_ms": 0.11929154888176444,
-  "break_even_tasks_in_family": 58.89212664986666,
+  "net_saving_per_reused_task_ms": 0.13618554988748988,
+  "break_even_tasks_in_family": 51.40750251322077,
   "assumptions": [
     "llm_solve wall-clock here is a local simulated call, NOT a real model latency; real deployments price tokens, not ms",
     "token pricing intentionally omitted (no configured spending limit)"
@@ -31,6 +31,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "4ae5184"
+    "commit": "9154610"
   }
 }
