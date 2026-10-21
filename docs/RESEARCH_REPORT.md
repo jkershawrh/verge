@@ -113,6 +113,13 @@ execution**; a verified capability never automatically gains authority.
   reverse/normalize) — a two-proposer local pool covers 4/5 families.
 - Cross-model behavioral agreement on jointly-solved families: **10/10**
   (independent architectures produced equivalent verified programs).
+- **Multi-proposer pooling (E9)**: a cheap-first pool (granite → qwen →
+  claude) reached **5/5 coverage with the frontier model invoked exactly
+  once** (1,841 tokens) — for the single family no local model could
+  compose — and 50/50 reuse at zero LLM. Pairwise equivalence across all
+  three proposer pairs: **80/80** on every comparable family-pair — one
+  canonical verified capability per family, regardless of which model
+  derives it.
 - All wrong proposals (both local models on their failed families) were
   discarded by verification at token cost only — no incorrect capability
   was ever admitted.

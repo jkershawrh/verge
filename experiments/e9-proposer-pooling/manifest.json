@@ -1,23 +1,32 @@
 {
+  "baselines": [
+    "single-best-local-proposer",
+    "single-frontier-proposer"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "verification_policy",
+    "prompt_template v3",
+    "temperature=0",
+    "proposer order (locals first, frontier closer)"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
   "experiment_id": "e9-proposer-pooling",
-  "hypothesis": "A pooled registry fed by multiple proposers with cheap-first fallback achieves union coverage strictly greater than any single local proposer (predicted 5/5 vs 3/5), with the frontier model invoked only for families local models cannot compose; independently admitted capabilities for the same family are behaviorally equivalent on frozen cases; all reuse remains zero-LLM.",
-  "baselines": ["single-best-local-proposer", "single-frontier-proposer"],
-  "frozen_dataset": {
-    "path": "../e1-sim/dataset.jsonl",
-    "sha256": "see e1-sim manifest (shared frozen dataset, 50 cases)",
-    "n_cases": 50
-  },
-  "controlled_variables": ["opset_version", "verification_policy", "prompt_template v3", "temperature=0", "proposer order (locals first, frontier closer)"],
-  "success_thresholds": {
-    "union_coverage": 1.0,
-    "reuse_zero_llm": true,
-    "cross_proposer_equivalence_reported": true
-  },
   "failure_thresholds": {},
+  "frozen_dataset": {
+    "n_cases": 50,
+    "path": "../e1-sim/dataset.jsonl",
+    "sha256": "see e1-sim manifest (shared frozen dataset, 50 cases)"
+  },
+  "hypothesis": "A pooled registry fed by multiple proposers with cheap-first fallback achieves union coverage strictly greater than any single local proposer (predicted 5/5 vs 3/5), with the frontier model invoked only for families local models cannot compose; independently admitted capabilities for the same family are behaviorally equivalent on frozen cases; all reuse remains zero-LLM.",
   "runner": {
     "command": "uv run python -m experiments.e9_proposer_pooling.run",
     "entry": null
   },
-  "created_at": "2026-10-21T00:00:00Z",
-  "status": "declared"
+  "status": "complete",
+  "success_thresholds": {
+    "cross_proposer_equivalence_reported": true,
+    "reuse_zero_llm": true,
+    "union_coverage": 1.0
+  }
 }
