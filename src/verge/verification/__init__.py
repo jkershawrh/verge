@@ -33,6 +33,8 @@ __all__ = [
     "GraphValidator",
     "Executor",
     "normalize_execution_result",
+    "execute_guarded",
+    "EXECUTOR_CONTRACT_VIOLATION_PREFIXES",
     "json_equal",
     "preview_json",
     "run_static",
@@ -95,6 +97,17 @@ class Executor(Protocol):
     def __call__(self, graph: dict, task_input: Any) -> Any: ...
 
 
+#: Failure-reason prefixes emitted by :func:`normalize_execution_result` when
+#: the EXECUTOR (machinery) violated its result contract — as opposed to the
+#: executed graph reporting its own failure through status "error"/"timeout".
+#: Verification runners use this to attribute such failures to the machinery
+#: (outcome.errors) instead of to the graph under test (outcome.failed).
+EXECUTOR_CONTRACT_VIOLATION_PREFIXES = (
+    "executor returned unrecognized result",
+    "executor returned unknown status",
+)
+
+
 def normalize_execution_result(result: Any) -> tuple[str, Any, str | None]:
     """Normalize an executor return value to ``(status, output, error)``.
 
@@ -122,13 +135,46 @@ def normalize_execution_result(result: Any) -> tuple[str, Any, str | None]:
         return (
             "error",
             None,
-            f"executor returned unrecognized result of type "
+            f"{EXECUTOR_CONTRACT_VIOLATION_PREFIXES[0]} of type "
             f"{type(result).__name__!r}; expected an object with "
             f"status/output/error attributes",
         )
     if status not in ("ok", "error", "timeout"):
-        return ("error", None, f"executor returned unknown status: {status!r}")
+        return (
+            "error",
+            None,
+            f"{EXECUTOR_CONTRACT_VIOLATION_PREFIXES[1]}: {status!r}",
+        )
     return (status, output, error)
+
+
+def execute_guarded(
+    executor: Executor, graph: dict, case_input: Any
+) -> tuple[str, Any, str | None, bool]:
+    """Call an Executor defensively and normalize its result.
+
+    The Executor protocol says executors must not raise; this helper enforces
+    that boundary without crashing, so a verification run always completes.
+
+    Returns ``(status, output, error, machinery)``:
+    - ``machinery`` is True when the EXECUTOR itself violated its contract
+      (raised, or returned an uninterpretable result). Callers must account
+      for that as a verification error (``outcome.errors``) — it is not a
+      failure of the graph under test. In that case status is ``"error"``.
+    - otherwise the normalized ``(status, output, error)`` of a well-formed
+      result; ``status`` ``"error"``/``"timeout"`` here means the executed
+      GRAPH failed, which belongs in ``outcome.failed``.
+    """
+    try:
+        raw = executor(graph, case_input)
+    except Exception as exc:
+        return "error", None, f"executor raised {type(exc).__name__}: {exc}", True
+    status, output, error = normalize_execution_result(raw)
+    if status == "error" and error is not None and error.startswith(
+        EXECUTOR_CONTRACT_VIOLATION_PREFIXES
+    ):
+        return status, output, error, True
+    return status, output, error, False
 
 
 def json_equal(left: Any, right: Any) -> bool:

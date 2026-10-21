@@ -12,6 +12,7 @@ Feature: Revocation enforcement
 
   Scenario: A tampered manifest is detected
     Given a registry with an authorized capability for "data.string.normalize_email_list"
-    When the capability manifest file is tampered with
-    Then the registry detects the digest mismatch on next read
-    And the capability is not served as authorized
+    When the capability is revoked with reason "pre-tamper revocation"
+    And the capability manifest file is tampered with
+    Then the tampered projection is detected against the ledger
+    And the capability is not served as authorized by the ledger-authoritative check

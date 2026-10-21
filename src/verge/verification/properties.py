@@ -45,7 +45,11 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from jsonschema import Draft202012Validator
 
 from verge.hashing import digest_json
-from verge.verification import json_equal, normalize_execution_result, preview_json
+from verge.verification import (
+    execute_guarded,
+    json_equal,
+    preview_json,
+)
 from verge.verification.generators import generate_cases
 
 if TYPE_CHECKING:
@@ -81,8 +85,8 @@ def run_property_tests(
     AND the task offers machine-checkable acceptance (at least one expected
     output or one checkable property). "failed" counts failures of the graph
     under test (wrong output, execution error/timeout, schema violation);
-    "errors" counts verification-machinery failures (raising executor,
-    malformed task).
+    "errors" counts verification-machinery failures (raising or
+    contract-violating executor, malformed task).
     """
     graph_ref = digest_json(graph)
     parts = _task_parts(task)
@@ -98,7 +102,7 @@ def run_property_tests(
 
     if generator_cases is not None:
         generated = list(generator_cases)
-        cases_seed: int | None = None
+        cases_seed: int | None = None  # externally supplied: no seed claim
         generator_label = _EXTERNAL_LABEL
     else:
         generated = generate_cases(
@@ -113,46 +117,35 @@ def run_property_tests(
     passed = failed = errors = 0
     examples: list[dict] = []
 
-    def fail(case_input: Any, reason: str) -> None:
-        nonlocal failed
-        failed += 1
-        _add_example(examples, case_input, reason)
-
-    def error(case_input: Any, reason: str) -> None:
+    def run_case(case_input: Any) -> tuple[str, Any, str | None]:
+        """Execute one case; machinery failures are recorded and return None."""
         nonlocal errors
-        errors += 1
-        _add_example(examples, case_input, f"error: {reason}")
-
-    def execute(case_input: Any) -> tuple[str, Any]:
-        try:
-            raw = executor(graph, case_input)
-        except Exception as exc:  # Executor contract: never raise. Violations
-            # are machinery errors, not failures of the graph under test.
-            error(case_input, f"executor raised {type(exc).__name__}: {exc}")
-            return "error", None
-        status, output, exec_error = normalize_execution_result(raw)
-        if status == "error" and exec_error and (
-            "executor raised" in exec_error or "unrecognized" in exec_error
-            or "unknown status" in exec_error
-        ):
-            error(case_input, exec_error)
-        return status, output
+        status, output, exec_error, machinery = execute_guarded(
+            executor, graph, case_input
+        )
+        if machinery:
+            errors += 1
+            _add_example(examples, case_input, f"error: {exec_error}")
+            return None, None, None
+        return status, output, exec_error
 
     # ---- phase (a): declared cases with expected outputs — deep compare ----
     for case in expected_cases:
         case_input = case["input"]
-        status, output = execute(case_input)
+        status, output, exec_error = run_case(case_input)
+        if status is None:
+            continue
         if status != "ok":
-            if status == "error" and _last_was_machinery_error(examples, errors, failed):
-                continue
-            fail(
-                case_input,
-                f"execution status={status}: {_error_from(status, output, examples, case_input)}",
+            failed += 1
+            _add_example(
+                examples, case_input, f"execution status={status}: {exec_error}"
             )
             continue
         if not json_equal(output, case["expected"]):
             name = case.get("name") or "<unnamed>"
-            fail(
+            failed += 1
+            _add_example(
+                examples,
                 case_input,
                 f"[{name}] output mismatch: expected "
                 f"{preview_json(case['expected'])}, got {preview_json(output)}",
@@ -160,7 +153,8 @@ def run_property_tests(
             continue
         violation = _check_schema_expressions(checkable, output)
         if violation is not None:
-            fail(case_input, violation)
+            failed += 1
+            _add_example(examples, case_input, violation)
             continue
         passed += 1
 
@@ -170,29 +164,33 @@ def run_property_tests(
         case_input = (
             case["input"] if isinstance(case, dict) and "input" in case else case
         )
-        status, output = execute(case_input)
+        status, output, exec_error = run_case(case_input)
+        if status is None:
+            continue
         if status != "ok":
-            if status == "error" and _last_was_machinery_error(examples, errors, failed):
-                continue
-            fail(
-                case_input,
-                f"execution status={status}: {_error_from(status, output, examples, case_input)}",
+            failed += 1
+            _add_example(
+                examples, case_input, f"execution status={status}: {exec_error}"
             )
             continue
         if not output_validator.is_valid(output):
             first = next(iter(output_validator.iter_errors(output)), None)
             detail = first.message if first is not None else "schema violation"
-            fail(case_input, f"output violates task output_schema: {detail}")
+            failed += 1
+            _add_example(
+                examples, case_input, f"output violates task output_schema: {detail}"
+            )
             continue
         violation = _check_schema_expressions(checkable, output)
         if violation is not None:
-            fail(case_input, violation)
+            failed += 1
+            _add_example(examples, case_input, violation)
             continue
         passed += 1
 
     executed = len(expected_cases) + len(generated)
 
-    # ---- phase (c): checkability accounting and the vacuous-acceptance rule ----
+    # ---- phase (c): checkability accounting + vacuous-acceptance rule ----
     machine_checkable = bool(expected_cases) or bool(checkable)
     global_reason: str | None = None
     if not machine_checkable:
@@ -243,24 +241,10 @@ def run_property_tests(
 # --------------------------------------------------------------------------
 
 
-def _last_was_machinery_error(examples, errors, failed) -> bool:
-    """True when the most recent recorded example was an error: machinery."""
-    if not examples or errors == 0:
-        return False
-    return examples[-1]["reason"].startswith("error:")
-
-
-def _error_from(status, output, examples, case_input) -> str:
-    for example in reversed(examples):
-        if example["case"] is case_input or example["case"] == case_input:
-            if example["reason"].startswith("error: "):
-                return example["reason"][len("error: "):]
-            return example["reason"]
-    return status
-
-
 def _task_parts(task: Any) -> _TaskParts:
-    bad = lambda reason: _TaskParts(False, reason, {}, {}, [], [])  # noqa: E731
+    def bad(reason: str) -> _TaskParts:
+        return _TaskParts(False, reason, {}, {}, [], [])
+
     if not isinstance(task, dict):
         return bad("malformed task: not an object")
     input_schema = task.get("input_schema")
@@ -278,7 +262,9 @@ def _task_parts(task: Any) -> _TaskParts:
         return bad("malformed task: acceptance.properties missing or not a list")
     if not isinstance(test_cases, list):
         return bad("malformed task: acceptance.test_cases missing or not a list")
-    return _TaskParts(True, "", input_schema, output_schema, properties, test_cases)
+    return _TaskParts(
+        True, "", input_schema, output_schema, properties, test_cases
+    )
 
 
 def _classify_properties(properties: list) -> tuple[list[dict], list[dict]]:
@@ -308,11 +294,14 @@ def _classify_properties(properties: list) -> tuple[list[dict], list[dict]]:
         if kind == "metamorphic":
             reason = "metamorphic verification is not performed by the property runner"
         elif kind == "differential":
-            reason = "differential verification requires a reference; use run_differential"
+            reason = (
+                "differential verification requires a reference; "
+                "use run_differential"
+            )
         elif expression is None:
             reason = (
-                "human-language only (expression is null); this engine has no "
-                "natural-language checker"
+                "human-language only (expression is null); this engine has "
+                "no natural-language checker"
             )
         elif kind == "schema":
             schema = _parse_schema_expression(expression)
