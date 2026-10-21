@@ -1,0 +1,105 @@
+{
+  "experiment_id": "e7-revocation",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "cdc8259"
+  },
+  "scope": "Registry-level enforcement (real CapabilityRegistry + hash-chain ledger + projection verification). No LLM backends involved. Engine-level fallback behavior is covered by the BDD suite.",
+  "scenarios": [
+    {
+      "scenario_id": "revoke-then-execute",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "revoked_not_authorized",
+          "ok": true
+        },
+        {
+          "name": "ledger_has_revocation",
+          "ok": true
+        },
+        {
+          "name": "reauthorize_refused",
+          "ok": true
+        },
+        {
+          "name": "ledger_authoritative_revoked",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "scenario_id": "expire-then-execute",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "expired_not_authorized",
+          "ok": true
+        },
+        {
+          "name": "ledger_authoritative_expired",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "scenario_id": "tampered-manifest",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "tamper_detected_via_ledger",
+          "ok": true
+        },
+        {
+          "name": "ledger_status_still_revoked",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "scenario_id": "schema-drift",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "drifted_signature_misses",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "scenario_id": "failed-verification-no-promotion",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "authorize_without_pass_refused",
+          "ok": true
+        },
+        {
+          "name": "refusal_names_evidence",
+          "ok": true
+        },
+        {
+          "name": "capability_not_authorized",
+          "ok": true
+        }
+      ]
+    },
+    {
+      "scenario_id": "illegal-transition",
+      "status": "pass",
+      "checks": [
+        {
+          "name": "candidate_direct_to_authorized_refused",
+          "ok": true
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "n_scenarios": 6,
+    "n_pass": 6,
+    "n_fail": 0
+  }
+}

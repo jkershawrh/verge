@@ -7,6 +7,7 @@ Public API:
 - ``graph_digest(graph) -> str``
 """
 
+from verge.ir.canonical import canonicalize_graph, graph_digest
 from verge.ir.graph import topological_order, validate_graph
 
-__all__ = ["topological_order", "validate_graph"]
+__all__ = ["canonicalize_graph", "graph_digest", "topological_order", "validate_graph"]

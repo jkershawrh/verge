@@ -23,7 +23,8 @@ Statuses are never averaged into a production claim.
 | 12 | Simulated backends (alpha/beta, 5 families, honest cost model) + cost ledger | GREEN | unit scope; mechanism not model-independence | `tests/unit/test_backends.py`, `tests/unit/test_economics.py`; commit `0252d7a` |
 | 12b | Engine orchestration (routing, verify-before-admit, qualify→authorize, negative-evidence retention, cost phases) | GREEN | unit scope with STUB components — not yet the integrated slice | `tests/unit/test_engine.py` (10 tests, red→green) |
 | 12c | EDD datasets frozen before any candidate measurement | GREEN | e1:50, e2:40, e5:60+30 held-out, e8:50 cases; digests in manifests | `experiments/*/dataset.jsonl`, `experiments/*/manifest.json` |
-| 13 | Any E1–E8 experiment result | AMBER | — | none run yet |
+| 13 | E7 revocation/enforcement experiment | GREEN | registry-level enforcement only (no LLM, no engine execution path — that is BDD-scoped) | `experiments/e7_revocation/results/run-1/result.json` — 6/6 scenarios, 13/13 checks |
+| 13b | Ledger-authoritative projection verification: tampered manifest cannot resurrect a revoked capability | GREEN | unit + E7 scenario `tampered-manifest` | `tests/unit/test_projection.py` (4 tests); commit pending |
 | 14 | Five-part quality matrix passes (all five suites GREEN) | AMBER | — | BDD/EDD/CBT suites not yet populated |
 
 ## Standing honesty notes

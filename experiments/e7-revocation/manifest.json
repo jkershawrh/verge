@@ -1,0 +1,29 @@
+{
+  "baselines": [
+    "none \u2014 this is an enforcement experiment, all scenarios must pass"
+  ],
+  "controlled_variables": [
+    "registry implementation",
+    "ledger chain",
+    "promotion policy"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e7-revocation",
+  "failure_thresholds": {
+    "any_scenario_fail": 0
+  },
+  "frozen_dataset": {
+    "n_cases": 6,
+    "path": "scenarios.json",
+    "sha256": "12c3b3b9232a2b183b2de7251668b1e1807a800ba20e2c6eb008d6c097e8f217"
+  },
+  "hypothesis": "Unsafe, invalid, stale or revoked capabilities cannot remain executable: revocation/expiry disable execution authority, tampering is detected against the ledger, schema drift causes a miss rather than a wrong hit, and authorization without passing verification evidence is refused.",
+  "runner": {
+    "command": "uv run python -m experiments.e7_revocation.run",
+    "entry": null
+  },
+  "status": "running",
+  "success_thresholds": {
+    "all_scenarios_pass": 1.0
+  }
+}

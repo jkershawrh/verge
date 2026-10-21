@@ -19,9 +19,10 @@ GOLDEN_GRAPH = json.loads(
 )
 
 
-def _evidence(eid, kind="property", verdict="pass"):
-    return {
-        "evidence_id": eid,
+def _evidence(kind="property", verdict="pass"):
+    from verge.hashing import digest_json
+
+    body = {
         "capability_id": None,
         "graph_ref": "0" * 64,
         "kind": kind,
@@ -34,11 +35,13 @@ def _evidence(eid, kind="property", verdict="pass"):
         "artifacts": [],
         "created_at": "2026-10-21T00:00:00Z",
     }
+    return {"evidence_id": digest_json(body), **body}
 
 
-def _manifest(cid, task_type="data.list.reverse_words"):
-    return {
-        "capability_id": cid,
+def _manifest(task_type="data.list.reverse_words"):
+    from verge.hashing import digest_json
+
+    body = {
         "version": 1,
         "name": f"compiled:{task_type}",
         "task_signature": {
@@ -53,31 +56,35 @@ def _manifest(cid, task_type="data.list.reverse_words"):
         "dependencies": [],
         "permissions": {"side_effects": "none", "network": False,
                         "filesystem": False},
-        "implementation": {"kind": "graph", "graph_ref": "0" * 64,
+        "implementation": {"kind": "graph", "graph_ref": digest_json(GOLDEN_GRAPH),
                            "opset_version": "1.0.0",
-                           "implementation_digest": "0" * 64},
+                           "implementation_digest": digest_json(GOLDEN_GRAPH)},
         "verification": [],
         "performance_profile": None,
         "authority": {"status": "candidate", "promotion_events": []},
         "provenance": {"created_by": "test", "created_at": "2026-10-21T00:00:00Z",
                        "trace_ref": None, "experiment_id": None},
     }
+    return {"capability_id": digest_json(body), **body}
 
 
-def _promotion(cid, event_type, from_s, to_s, evidence_ids, rid):
-    return {
-        "record_id": rid,
+def _promotion(cid, event_type, from_s, to_s, evidence_ids):
+    from verge.hashing import digest_json
+
+    body = {
         "capability_id": cid,
         "event_type": event_type,
         "from_status": from_s,
         "to_status": to_s,
-        "evidence": {"evidence_ids": evidence_ids, "policy_id": "policy:default@1",
+        "evidence": {"evidence_ids": evidence_ids,
+                     "policy_id": "policy:default@1",
                      "satisfied_gates": ["static"]},
         "reason": "test",
         "authority": {"principal": "policy:default@1",
                       "method": "policy-automatic"},
         "recorded_at": "2026-10-21T00:00:00Z",
     }
+    return {"record_id": digest_json(body), **body}
 
 
 @pytest.fixture()
@@ -85,20 +92,14 @@ def set_up(tmp_path):
     from verge.registry import CapabilityRegistry
 
     registry = CapabilityRegistry(tmp_path)
-    ev = _evidence("a" * 64)
-    manifest = _manifest("b" * 64)
-    # graph_ref must bind: use the golden graph's real digest
-    from verge.hashing import digest_json
-
-    manifest["implementation"]["graph_ref"] = digest_json(GOLDEN_GRAPH)
-    manifest["implementation"]["implementation_digest"] = digest_json(GOLDEN_GRAPH)
+    ev = _evidence()
+    manifest = _manifest()
     cid = registry.admit(manifest, GOLDEN_GRAPH, [ev])
     registry.update_authority(_promotion(cid, "qualify", "candidate", "qualified",
-                                         [ev["evidence_id"]], "c" * 64))
+                                         [ev["evidence_id"]]))
     registry.update_authority(_promotion(cid, "authorize", "qualified", "authorized",
-                                         [ev["evidence_id"]], "d" * 64))
-    registry.update_authority(_promotion(cid, "revoke", "authorized", "revoked",
-                                         [], "e" * 64))
+                                         [ev["evidence_id"]]))
+    registry.update_authority(_promotion(cid, "revoke", "authorized", "revoked", []))
     return registry, cid
 
 
@@ -109,17 +110,13 @@ def test_ledger_replay_recovers_final_status(set_up):
     assert ledger_authoritative_status(registry, cid) == "revoked"
 
 
-def test_ledger_replay_on_never_promoted_capability(set_up, tmp_path):
+def test_ledger_replay_on_never_promoted_capability(tmp_path):
     from verge.engine.projection import ledger_authoritative_status
-    from verge.hashing import digest_json
     from verge.registry import CapabilityRegistry
 
-    registry, cid = set_up
     fresh = CapabilityRegistry(tmp_path / "fresh")
-    manifest = _manifest("f" * 64)
-    manifest["implementation"]["graph_ref"] = digest_json(GOLDEN_GRAPH)
-    manifest["implementation"]["implementation_digest"] = digest_json(GOLDEN_GRAPH)
-    fresh_cid = fresh.admit(manifest, GOLDEN_GRAPH, [_evidence("9" * 64)])
+    manifest = _manifest("data.string.upper_join")
+    fresh_cid = fresh.admit(manifest, GOLDEN_GRAPH, [_evidence()])
     assert ledger_authoritative_status(fresh, fresh_cid) == "candidate"
 
 

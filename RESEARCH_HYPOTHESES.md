@@ -30,7 +30,7 @@ Falsified if any of (a),(b),(c) fails on the frozen evaluation set.
 | E4 | Alternative execution graphs (rewrites) can be generated, verified, and retained; benchmark-guided selection beats naive retention on cost | ≥ 1 verified alternative retained; measured improvement on its target workload | declared (Phase 4) |
 | E5 | Registry evolution between rounds transfers to unseen structurally-related tasks vs baselines (always-LLM, no-memory, static registry, cascade-only) | VERGE arm ≥ baselines on correctness; strictly lower LLM calls per task; lower total cost per verified task | declared |
 | E6 | Expected value of compilation exceeds its lifecycle cost at realistic task volumes | break-even volume identified and reported with visible assumptions | declared |
-| E7 | Unsafe/invalid/stale/revoked capabilities cannot execute | 100% rejection of revoked/expired/tampered; drift scenarios demote | declared |
+| E7 | Unsafe/invalid/stale/revoked capabilities cannot execute | 100% rejection of revoked/expired/tampered; drift scenarios demote | **PASS (registry scope)** — 6/6 scenarios, 13/13 checks; `experiments/e7_revocation/results/run-1/result.json` |
 | E8 | A capability qualified by one backend is reused by another without the original trace | 100% correctness on cross-model reuse cases; zero re-reasoning calls | declared |
 
 ## Honesty constraints on all of the above
