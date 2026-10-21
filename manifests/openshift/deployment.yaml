@@ -1,0 +1,97 @@
+# OpenShift manifests — VERGE MCP server (pre-pilot artifacts, NOT applied)
+
+# Apply with a namespace and token secret of your choosing, e.g.:
+#   oc new-project verge-pilot
+#   oc create secret generic verge-mcp-token --from-literal=token=$(openssl rand -hex 24)
+#   oc apply -f manifests/openshift/
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: verge-mcp
+  labels:
+    app: verge-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: verge-mcp
+  template:
+    metadata:
+      labels:
+        app: verge-mcp
+    spec:
+      containers:
+        - name: verge-mcp
+          image: quay.io/example/verge-mcp:0.1.0  # replace with your registry
+          ports:
+            - containerPort: 8790
+          env:
+            - name: VERGE_ROOT
+              value: /data
+            - name: VERGE_MCP_PORT
+              value: "8790"
+            - name: VERGE_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: verge-mcp-token
+                  key: token
+          volumeMounts:
+            - name: registry
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8790
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8790
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: registry
+          persistentVolumeClaim:
+            claimName: verge-registry
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: verge-registry
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: verge-mcp
+spec:
+  selector:
+    app: verge-mcp
+  ports:
+    - port: 8790
+      targetPort: 8790
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: verge-mcp
+spec:
+  to:
+    kind: Service
+    name: verge-mcp
+  port:
+    targetPort: 8790
+  tls:
+    termination: edge

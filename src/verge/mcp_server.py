@@ -88,8 +88,15 @@ def create_app(
     registry_root: Path,
     backend=None,
     now: str | None = None,
+    token: str | None = None,
 ) -> FastAPI:
-    """Build the MCP server app over a persistent wired engine."""
+    """Build the MCP server app over a persistent wired engine.
+
+    ``token``: when set, POST /mcp requires ``Authorization: Bearer
+    <token>`` and fails CLOSED (401) otherwise; /health stays open for
+    probes. When None (dev/hermetic mode) no gate is applied."""
+    import hmac as _hmac
+
     from verge.backends import make_alpha
     from verge.wiring import build_engine
 
@@ -192,8 +199,23 @@ def create_app(
     async def health():
         return {"status": "ok", "capabilities": _stats({})["capabilities"]}
 
+    def _authorized(request: Request) -> bool:
+        if token is None:
+            return True
+        header = request.headers.get("authorization", "")
+        scheme, _, value = header.partition(" ")
+        if scheme.lower() != "bearer" or not value:
+            return False
+        return _hmac.compare_digest(value, token)
+
     @app.post("/mcp")
     async def mcp(request: Request):
+        if not _authorized(request):
+            return JSONResponse(
+                {"jsonrpc": "2.0", "id": None,
+                 "error": {"code": -32001, "message": "unauthorized"}},
+                status_code=401,
+            )
         body = await request.json()
         request_id = body.get("id")
         method = body.get("method")
@@ -244,15 +266,24 @@ app = None  # created via create_app(registry_root=...)
 
 
 def main() -> None:
-    """CLI entry: serve with a persistent registry at VERGE_ROOT."""
+    """CLI entry: serve with a persistent registry at VERGE_ROOT.
+
+    Fails CLOSED when VERGE_MCP_TOKEN is not set — an unauthenticated
+    producer surface must never start by accident."""
     import os
 
     import uvicorn
 
+    token = os.environ.get("VERGE_MCP_TOKEN")
+    if not token:
+        raise SystemExit(
+            "VERGE_MCP_TOKEN is required (the MCP surface fails closed "
+            "without an authentication token)"
+        )
     root = Path(os.environ.get("VERGE_ROOT", Path.home()
                                / ".verge-registry"))
     root.mkdir(parents=True, exist_ok=True)
-    application = create_app(registry_root=root)
+    application = create_app(registry_root=root, token=token)
     uvicorn.run(application, host="127.0.0.1",
                 port=int(os.environ.get("VERGE_MCP_PORT", "8790")))
 
