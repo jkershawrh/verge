@@ -214,8 +214,20 @@ class CapabilityRegistry:
         )
 
     def get_graph(self, graph_digest: str) -> dict | None:
-        """The graph stored under a digest, or None when unknown."""
-        return _read_json_if_exists(self.graphs_dir / f"{graph_digest}.json")
+        """The graph stored under a digest, or None when unknown.
+
+        Adversarial hardening: the content digest is re-verified on every
+        read — a swapped or tampered ``graphs/<digest>.json`` is never
+        served (returns None, which callers treat as graph-not-found)."""
+        graph = _read_json_if_exists(self.graphs_dir / f"{graph_digest}.json")
+        if graph is None:
+            return None
+        try:
+            if digest_json(graph) != graph_digest:
+                return None
+        except (TypeError, ValueError):
+            return None
+        return graph
 
     def find_by_signature(
         self, task_type: str, input_schema: dict, output_schema: dict
@@ -319,6 +331,25 @@ class CapabilityRegistry:
                     f"permanent revocation: capability {capability_id} is "
                     "permanently revoked and cannot reactivate"
                 )
+            # Adversarial hardening (B6): reactivation requires FRESH
+            # evidence — every referenced evidence record must have been
+            # created at/after the revocation, so stale evidence cannot
+            # resurrect a revoked capability.
+            last_revoke_at = self._last_revoke_at(capability_id)
+            if last_revoke_at is not None:
+                for evidence_id in promotion_record["evidence"]["evidence_ids"]:
+                    record = _read_json_if_exists(
+                        self.evidence_dir / f"{evidence_id}.json"
+                    )
+                    if record is None:
+                        continue
+                    if (record.get("created_at") or "") < last_revoke_at:
+                        raise ValueError(
+                            f"stale evidence {evidence_id}: created at "
+                            f"{record.get('created_at')} before the "
+                            f"revocation at {last_revoke_at}; reactivation "
+                            "requires fresh verification evidence"
+                        )
 
         stored = self.ledger.append(promotion_record)
 
@@ -353,12 +384,29 @@ class CapabilityRegistry:
                 last_class = record.get("revocation_class", "advisory")
         return last_class
 
+    def _last_revoke_at(self, capability_id: str) -> str | None:
+        """recorded_at of the LAST revoke for a capability (ledger replay),
+        or None when never revoked."""
+        last = None
+        for record in self.ledger.iter_records():
+            if (
+                record.get("capability_id") == capability_id
+                and record.get("event_type") == "revoke"
+            ):
+                last = record.get("recorded_at")
+        return last
+
     def _require_authorizing_evidence(self, promotion_record: dict) -> None:
         """The authorization gate: passing verification evidence must exist.
 
         Verification and authorization are separate (AGENTS.md): the policy
         decides, but a capability with no passing property or differential
         evidence in the registry can NEVER be authorized.
+
+        Adversarial hardening (experiments/adversarial/REPORT.md, B5): every
+        referenced evidence record must also be BOUND to this capability's
+        graph — evidence passing for a different graph must not authorize
+        this capability (evidence-id reuse across capabilities is refused).
         """
         evidence_ids = promotion_record["evidence"]["evidence_ids"]
         missing = [
@@ -371,16 +419,33 @@ class CapabilityRegistry:
                 "authorize requires referenced evidence to exist in the "
                 f"registry; missing: {missing}"
             )
+        manifest = self.get(promotion_record["capability_id"])
+        expected_graph = (
+            manifest["implementation"]["graph_ref"] if manifest else None
+        )
+        saw_pass = False
         for evidence_id in evidence_ids:
             record = _read_json_if_exists(self.evidence_dir / f"{evidence_id}.json")
+            if record is None:
+                continue
             if (
-                record is not None
-                and record.get("verdict") == "pass"
+                expected_graph is not None
+                and record.get("graph_ref") != expected_graph
+            ):
+                raise ValueError(
+                    f"authorization evidence {evidence_id} is bound to graph "
+                    f"{record.get('graph_ref')} but this capability "
+                    f"implements {expected_graph}; evidence-id reuse across "
+                    "capabilities is refused"
+                )
+            if (
+                record.get("verdict") == "pass"
                 and record.get("kind") in AUTHORIZING_EVIDENCE_KINDS
             ):
-                return
-        raise ValueError(
-            "authorize requires at least one evidence record with verdict "
-            "'pass' and kind 'property' or 'differential'; verification is "
-            "separate from authorization and cannot be skipped"
-        )
+                saw_pass = True
+        if not saw_pass:
+            raise ValueError(
+                "authorize requires at least one evidence record with verdict "
+                "'pass' and kind 'property' or 'differential'; verification is "
+                "separate from authorization and cannot be skipped"
+            )

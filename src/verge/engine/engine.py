@@ -141,6 +141,24 @@ class VergeEngine:
             return EngineResult(status="rejected", error=str(exc))
         task_id = task["task_id"]
 
+        # Intake integrity (adversarial hardening): the payload must be
+        # canonical-JSON representable (NaN/sets/huge ints are refused
+        # cleanly, never raised) and must satisfy the task's own declared
+        # input schema before any pipeline work happens.
+        try:
+            digest_json(task["input"])
+        except (TypeError, ValueError) as exc:
+            return EngineResult(
+                status="rejected",
+                error=f"input is not canonical-JSON: {exc}",
+            )
+        input_errors = _schema_errors(task["input"], task["input_schema"])
+        if input_errors:
+            return EngineResult(
+                status="rejected",
+                error=f"input violates its own declared schema: {input_errors[0]}",
+            )
+
         # L2: classify against families we can already execute.
         t0 = time.monotonic()
         classification = classify_task(

@@ -32,7 +32,7 @@ def _evidence(kind="property", verdict="pass"):
 
     body = {
         "capability_id": None,
-        "graph_ref": "0" * 64,
+        "graph_ref": digest_json(GOLDEN_GRAPH),
         "kind": kind,
         "verdict": verdict,
         "cases": {"count": 30, "seed": 0, "generator": "test"},

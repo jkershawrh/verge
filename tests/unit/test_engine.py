@@ -270,7 +270,10 @@ def test_schema_drift_misses_signature_and_falls_to_generative():
     task = make_task("data.string.normalize_email_list",
                      {"emails": ["a@b.com"]})
     engine.submit(task, now=NOW, seed=0)
-    drifted = make_task("data.string.normalize_email_list", {"emails": ["a@b.com"]})
+    # A CONSISTENT drifted task: the input satisfies the new schema, but the
+    # signature (schema digest) no longer matches the registered capability.
+    drifted = make_task("data.string.normalize_email_list",
+                        {"emails": ["a@b.com"], "extra": "x"})
     drifted["input_schema"] = {
         "type": "object", "required": ["emails", "extra"],
         "properties": {"emails": {"type": "array", "items": {"type": "string"}},

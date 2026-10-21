@@ -1,0 +1,31 @@
+{
+  "experiment_id": "e4-graph-evolution",
+  "hypothesis": "Verified rewrites (list-map chain fusion) produce alternative graphs that are behaviorally identical on frozen workloads and measurably faster on large inputs; benchmark-guided selection retains and prefers them",
+  "baselines": [
+    "naive-first-implementation"
+  ],
+  "frozen_dataset": {
+    "path": "../e5-cumulative/dataset.jsonl",
+    "n_cases": 60,
+    "sha256": "681611632637e8bff05ea7d2cde917ea2f15dcca0637306e6666bce464a791fa"
+  },
+  "controlled_variables": [
+    "opset_version",
+    "verification_policy",
+    "workload"
+  ],
+  "success_thresholds": {
+    "retained_alternatives_min": 1,
+    "fused_correctness": 1.0,
+    "fused_speedup_reported": true
+  },
+  "failure_thresholds": {
+    "fused_slower": 0
+  },
+  "runner": {
+    "command": "uv run python -m experiments.e4_evolution.run",
+    "entry": null
+  },
+  "created_at": "2026-10-21T00:00:00Z",
+  "status": "declared"
+}
