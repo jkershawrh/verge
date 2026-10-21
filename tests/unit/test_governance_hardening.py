@@ -228,6 +228,22 @@ def _base_task():
     }
 
 
+def test_registry_authorized_is_ledger_authoritative(tmp_path):
+    """Adversarial B1-adjacent: even WITHOUT the engine-side injected check,
+    registry.authorized() must not trust a tampered projection — the ledger
+    decides executability."""
+    registry, cid, graph_ref, _ = _authorized_registry(tmp_path)
+    registry.update_authority(
+        _promotion(cid, "revoke", "authorized", "revoked", []))
+    # Tamper the projection back to authorized.
+    path = registry.capabilities_dir / f"{cid}.json"
+    manifest = json.loads(path.read_text())
+    manifest["authority"]["status"] = "authorized"
+    path.write_text(json.dumps(manifest))
+    assert registry.get(cid)["authority"]["status"] == "authorized"  # tampered
+    assert registry.authorized(cid) is False  # ledger disagrees and wins
+
+
 def test_engine_rejects_non_canonical_json_input():
     """Adversarial E-series: NaN input must be rejected cleanly, not raise."""
     task = _base_task()

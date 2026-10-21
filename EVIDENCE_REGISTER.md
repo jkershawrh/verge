@@ -33,7 +33,8 @@ Statuses are never averaged into a production claim.
 | 19 | E6: total cost per verified task | GREEN | prototype-scale ms, tokens unpriced | `experiments/e6_economics/results/run-1/result.json` — 1.84ms/verified-task; break-even 58.9 tasks/family on local ms (artifact of free simulated LLM; token avoidance 85 calls is the transferable figure) |
 | 20 | E8: cross-backend transfer | GREEN | simulated; 50 frozen cases | `experiments/e8_transfer/results/run-1/result.json` — 100% transfer correctness, 0 re-reasoning calls |
 | 21 | Independent review (cold reviewer) | GREEN | commit `9154610` audit | reviewer reproduced quality gate + E2/E7 (+E1/E5/E6/E8) exactly; verdict SHIP-WITH-CAVEATS; W-2/W-5 remediated in commits following `cfb299f`; report retained in session evidence |
-| 22 | Adversarial validation | AMBER | — | adversarial agent in flight; report will land at `experiments/adversarial/REPORT.md` |
+| 22 | Adversarial validation: 24 probes — 12 BYPASSED, 4 PARTIAL, 8 HELD | GREEN (attack evidence retained; see scope) | attack scripts + outcomes on disk | `experiments/adversarial/REPORT.md` + per-probe results; **6 bypass vectors closed same day** (evidence-graph binding, reactivation freshness, graph-store re-hash, intake canonical-JSON + own-schema guards, ledger-authoritative `authorized()`) — commits `710ca91`, this commit; remaining 6 registered as R-07/R-15/R-16/R-17/R-18/R-19 with Phase 4/5 targets |
+| 23 | Sandbox purity + canonicalization soundness under attack | GREEN | 8 canonicalization attacks + op-injection probes | adversarial C-series + S-purity: HELD (no same-digest behavioral divergence; no op/config path escapes the closed registry) |
 
 ## Standing honesty notes
 

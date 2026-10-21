@@ -253,9 +253,21 @@ class CapabilityRegistry:
         return matches
 
     def authorized(self, capability_id: str) -> bool:
-        """True only when the capability's projected status is 'authorized'."""
-        manifest = self.get(capability_id)
-        return manifest is not None and manifest["authority"]["status"] == "authorized"
+        """Ledger-authoritative executability check.
+
+        The promotion ledger — not the manifest projection — decides whether
+        a capability may execute (adversarial hardening: a tampered
+        projection must never resurrect a revoked capability, even when a
+        caller forgets to inject the engine-side authorization check).
+        """
+        status = None
+        for record in self.ledger.iter_records():
+            if record.get("capability_id") == capability_id:
+                status = record.get("to_status", status)
+        if status is None:
+            manifest = self.get(capability_id)
+            status = manifest["authority"]["status"] if manifest else None
+        return status == "authorized"
 
     # -- evidence ---------------------------------------------------------
 
