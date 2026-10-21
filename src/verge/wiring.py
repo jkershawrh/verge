@@ -92,13 +92,15 @@ def build_engine(
     from verge.runtime import ExecutionLimits, execute_graph, list_ops, op_signature
     from verge.runtime.opset import OPSET_VERSION
     from verge.verification import (
-        build_evidence,
         contract_outcome,
+        build_evidence,
         evaluate_gates,
+        generate_cases,
         run_differential,
         run_property_tests,
         run_static,
     )
+    from verge.verification.adversarial import adversarial_cases
 
     registry = CapabilityRegistry(root)
     signatures = {op: op_signature(op) for op in list_ops()}
@@ -123,9 +125,20 @@ def build_engine(
         graph: dict, *, task: dict, executor, n_generated: int, seed: int,
         now: str | None = None,
     ) -> dict:
+        # Seeded distribution PLUS adversarial cases (R-17): the property
+        # run must cover inputs hostile to the seeded generator's fixed
+        # distribution (boundary lengths, unicode, empties, extremes).
+        seeded = generate_cases(
+            input_schema=task["input_schema"],
+            declared_cases=task["acceptance"]["test_cases"],
+            n=n_generated, seed=seed,
+        )
+        adv = adversarial_cases(
+            task["input_schema"], task["acceptance"]["test_cases"]
+        )
         report = run_property_tests(
             graph=graph, task=task, executor=executor,
-            n_generated=n_generated, seed=seed,
+            generator_cases=seeded + adv,
         )
         return _to_evidence(report, created_at=now or _now_iso())
 
@@ -133,8 +146,24 @@ def build_engine(
         graph: dict, *, reference, task: dict, executor, n_cases: int, seed: int,
         now: str | None = None,
     ) -> dict:
+        # Adversarial cases join the differential pool as declared cases
+        # with oracle-computed expectations (R-17): a graph that is correct
+        # on-distribution but wrong beyond it fails here.
+        adv = adversarial_cases(
+            task["input_schema"], task["acceptance"]["test_cases"]
+        )
+        extra = [
+            {"name": c["name"], "input": c["input"],
+             "expected": reference(c["input"])}
+            for c in adv
+        ]
+        augmented = dict(task)
+        augmented["acceptance"] = {
+            **task["acceptance"],
+            "test_cases": task["acceptance"]["test_cases"] + extra,
+        }
         report = run_differential(
-            graph=graph, reference=reference, task=task,
+            graph=graph, reference=reference, task=augmented,
             executor=executor, n_cases=n_cases, seed=seed,
         )
         return _to_evidence(report, created_at=now or _now_iso())

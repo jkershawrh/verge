@@ -10,8 +10,8 @@
       "dataset_correctness": 1.0,
       "heldout_correctness": 1.0,
       "heldout_llm_calls": 0,
-      "total_cost_ms": 120.13558592298068,
-      "cost_ms_per_verified_task": 2.002259765383011
+      "total_cost_ms": 145.70192593964748,
+      "cost_ms_per_verified_task": 2.428365432327458
     },
     {
       "arm": "always-llm",
@@ -29,7 +29,7 @@
       "dataset_correctness": 1.0,
       "heldout_correctness": 1.0,
       "heldout_llm_calls": 30,
-      "total_cost_ms": 632.5471230084077,
+      "total_cost_ms": 816.2852171080885,
       "note": "full pipeline per task; registry discarded between tasks"
     },
     {
@@ -38,8 +38,8 @@
       "dataset_correctness": 1.0,
       "heldout_correctness": 1.0,
       "heldout_llm_calls": 0,
-      "total_cost_ms": 65.07441276335157,
-      "cost_ms_per_verified_task": 1.0011448117438704
+      "total_cost_ms": 78.48637200368103,
+      "cost_ms_per_verified_task": 1.2074826462104773
     }
   ],
   "excluded_arms": [
@@ -58,6 +58,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "4ae5184"
+    "commit": "7b51ffb"
   }
 }

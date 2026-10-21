@@ -7,16 +7,16 @@
   "opset_version": "1.1.0",
   "families": {
     "data.list.reverse_words": {
-      "original_capability_id": "7f6c142edeb443c5e77be5fded8bbc4ce0c20a269aa043848ee933b566b9355e",
+      "original_capability_id": "07acfe0fd7e72ac5258fca111d3bbb529f6f679d2757259fdfe3c7a94626b689",
       "original": {
         "workload": {
           "ok": true,
           "n_cases": 12,
           "repeats": 5,
           "n_samples": 60,
-          "median_ms": 0.016666999727021903,
-          "p95_ms": 0.02304099325556308,
-          "total_ms": 0.2028350136242807,
+          "median_ms": 0.017166996258310974,
+          "p95_ms": 0.024374996428377926,
+          "total_ms": 0.21162601478863508,
           "node_evaluations": 93,
           "error": null
         },
@@ -25,9 +25,9 @@
           "n_cases": 5,
           "repeats": 15,
           "n_samples": 75,
-          "median_ms": 13.703624994377606,
-          "p95_ms": 14.081499990425073,
-          "total_ms": 68.53658299951348,
+          "median_ms": 16.05770899914205,
+          "p95_ms": 18.491333001293242,
+          "total_ms": 80.07679096772335,
           "node_evaluations": 100015,
           "error": null
         }
@@ -36,16 +36,16 @@
       "dropped": []
     },
     "data.list.sort_words": {
-      "original_capability_id": "577761340771b81f66ca7e0b64473e07048754774d63da5f4d6ccaa657b468ad",
+      "original_capability_id": "14aea8976589e7ac6fd2efb1e94e52e991c0ea010cafc8cb05da961d6212cd22",
       "original": {
         "workload": {
           "ok": true,
           "n_cases": 12,
           "repeats": 5,
           "n_samples": 60,
-          "median_ms": 0.01735449768602848,
-          "p95_ms": 0.020000006770715117,
-          "total_ms": 0.20729299285449088,
+          "median_ms": 0.018645499949343503,
+          "p95_ms": 0.022334003006108105,
+          "total_ms": 0.22283299767877907,
           "node_evaluations": 99,
           "error": null
         },
@@ -54,9 +54,9 @@
           "n_cases": 5,
           "repeats": 15,
           "n_samples": 75,
-          "median_ms": 18.117416999302804,
-          "p95_ms": 18.70370800315868,
-          "total_ms": 90.60129200224765,
+          "median_ms": 20.453582998015918,
+          "p95_ms": 24.290290995850228,
+          "total_ms": 103.27304199745413,
           "node_evaluations": 100015,
           "error": null
         }
@@ -65,16 +65,16 @@
       "dropped": []
     },
     "data.number.abs_sum": {
-      "original_capability_id": "914040587bccb588787777ffd95f3feecc3c5b407e3d2752e87d0a9d0f5e0652",
+      "original_capability_id": "35fa8e46c55e59f66acff7d3c1147c9c71d739ab908789741d769e8cbfaa8e74",
       "original": {
         "workload": {
           "ok": true,
           "n_cases": 12,
           "repeats": 5,
           "n_samples": 60,
-          "median_ms": 0.017562502762302756,
-          "p95_ms": 0.021750005544163287,
-          "total_ms": 0.217707987758331,
+          "median_ms": 0.017624995962250978,
+          "p95_ms": 0.02216598659288138,
+          "total_ms": 0.21954499243292958,
           "node_evaluations": 106,
           "error": null
         },
@@ -83,9 +83,9 @@
           "n_cases": 5,
           "repeats": 15,
           "n_samples": 75,
-          "median_ms": 16.29891700576991,
-          "p95_ms": 17.148458005976863,
-          "total_ms": 81.54562699201051,
+          "median_ms": 18.206791006377898,
+          "p95_ms": 28.639166994253173,
+          "total_ms": 98.71670701249968,
           "node_evaluations": 100015,
           "error": null
         }
@@ -94,16 +94,16 @@
       "dropped": []
     },
     "data.string.normalize_email_list": {
-      "original_capability_id": "36efa291301497fbd6e442916a3da3c652f16858e8a9eaac7a42fc3a2a0cc4b9",
+      "original_capability_id": "12195652ee06888941a7bd69332850760d786e1a4bf2f8d61b672e51edd83d1e",
       "original": {
         "workload": {
           "ok": true,
           "n_cases": 12,
           "repeats": 5,
           "n_samples": 60,
-          "median_ms": 0.02220849273726344,
-          "p95_ms": 0.027000001864507794,
-          "total_ms": 0.2652080002008006,
+          "median_ms": 0.022604501282330602,
+          "p95_ms": 0.02720800694078207,
+          "total_ms": 0.2673760027391836,
           "node_evaluations": 156,
           "error": null
         },
@@ -112,9 +112,9 @@
           "n_cases": 5,
           "repeats": 15,
           "n_samples": 75,
-          "median_ms": 27.066750000813045,
-          "p95_ms": 28.3073750033509,
-          "total_ms": 135.3716669837013,
+          "median_ms": 33.313249994535,
+          "p95_ms": 50.805207996745594,
+          "total_ms": 174.5967080059927,
           "node_evaluations": 200015,
           "error": null
         }
@@ -124,7 +124,7 @@
           "rule": "commutative-map-swap",
           "digest": "ada997c7fad0700eb2ccabdcf19b13373eb8e3149127e66ef29155d1e23a5513",
           "admitted": true,
-          "capability_id": "eb025ccfebef59d6eabe9df9c0976a449342d3e205c8bb91b0816b5dd3c5c445",
+          "capability_id": "190720e24bab3c0b073a6f81473bc964114f423a9029db8c032f5e823c61cbea",
           "verification": {
             "gates_ok": true,
             "satisfied": [
@@ -146,9 +146,9 @@
             "n_cases": 12,
             "repeats": 5,
             "n_samples": 60,
-            "median_ms": 0.020687002688646317,
-            "p95_ms": 0.025792003725655377,
-            "total_ms": 0.24870903871487826,
+            "median_ms": 0.02235399733763188,
+            "p95_ms": 0.026958005037158728,
+            "total_ms": 0.26295901625417173,
             "node_evaluations": 156,
             "error": null
           },
@@ -157,29 +157,29 @@
             "error": null,
             "original": {
               "n_samples": 75,
-              "median_ms": 26.95920800033491,
-              "p95_ms": 28.640958000323735,
-              "case_min_sum_ms": 134.29329100472387,
+              "median_ms": 31.147708010394126,
+              "p95_ms": 40.22970799996983,
+              "case_min_sum_ms": 145.26862504135352,
               "node_evaluations": 200015
             },
             "candidate": {
               "n_samples": 75,
-              "median_ms": 27.02783299901057,
-              "p95_ms": 28.661709002335556,
-              "case_min_sum_ms": 134.59100101317745,
+              "median_ms": 31.06979199219495,
+              "p95_ms": 37.31825000431854,
+              "case_min_sum_ms": 145.90687499730848,
               "node_evaluations": 200015
             },
-            "median_speedup": 0.9974609507658949,
-            "floor_speedup": 0.9977880392729642
+            "median_speedup": 1.002507774053291,
+            "floor_speedup": 0.9956256348032487
           },
-          "speedup_stress_median": 0.9974609507658949,
-          "speedup_stress_floor": 0.9977880392729642
+          "speedup_stress_median": 1.002507774053291,
+          "speedup_stress_floor": 0.9956256348032487
         },
         {
           "rule": "map-chain-fusion",
           "digest": "ad16d82a44ed245bd7482534811fde97d3c4046e252d4c961c0d5114d5c8f4dd",
           "admitted": true,
-          "capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
+          "capability_id": "affae5e1d864cb23ed88c806ea8ec9c1b05b0fc8e1a264448408a7d6f49434af",
           "verification": {
             "gates_ok": true,
             "satisfied": [
@@ -201,9 +201,9 @@
             "n_cases": 12,
             "repeats": 5,
             "n_samples": 60,
-            "median_ms": 0.017124999430961907,
-            "p95_ms": 0.022332998923957348,
-            "total_ms": 0.21149899112060666,
+            "median_ms": 0.01750000228639692,
+            "p95_ms": 0.02112500078510493,
+            "total_ms": 0.20687500364147127,
             "node_evaluations": 144,
             "error": null
           },
@@ -212,23 +212,23 @@
             "error": null,
             "original": {
               "n_samples": 75,
-              "median_ms": 28.049540997017175,
-              "p95_ms": 29.588042001705617,
-              "case_min_sum_ms": 136.31741599238012,
+              "median_ms": 28.97412500169594,
+              "p95_ms": 34.566000002087094,
+              "case_min_sum_ms": 139.21883299190085,
               "node_evaluations": 200015
             },
             "candidate": {
               "n_samples": 75,
-              "median_ms": 27.85687500727363,
-              "p95_ms": 29.66383298917208,
-              "case_min_sum_ms": 136.23541599372402,
+              "median_ms": 28.56141699885484,
+              "p95_ms": 33.10937499918509,
+              "case_min_sum_ms": 138.04571000218857,
               "node_evaluations": 200010
             },
-            "median_speedup": 1.006916281517336,
-            "floor_speedup": 1.000601899278965
+            "median_speedup": 1.0144498433973934,
+            "floor_speedup": 1.008498076395809
           },
-          "speedup_stress_median": 1.006916281517336,
-          "speedup_stress_floor": 1.000601899278965,
+          "speedup_stress_median": 1.0144498433973934,
+          "speedup_stress_floor": 1.008498076395809,
           "fused_correct_workload": "12/12",
           "fused_correct_stress": "5/5",
           "slower_median": false,
@@ -239,16 +239,16 @@
       "dropped": []
     },
     "data.string.upper_join": {
-      "original_capability_id": "501d90cba1bcbc104db85f24b6fa640e664273ef606ec8dae4ecbdee78613fff",
+      "original_capability_id": "7255d46969f1b26d2d887f8fc4dd586b36eef68b78d32a429d46578941caf459",
       "original": {
         "workload": {
           "ok": true,
           "n_cases": 12,
           "repeats": 5,
           "n_samples": 60,
-          "median_ms": 0.01631199847906828,
-          "p95_ms": 0.019333005184307694,
-          "total_ms": 0.19608301226980984,
+          "median_ms": 0.01968748983927071,
+          "p95_ms": 0.11270800314377993,
+          "total_ms": 0.2564570168033242,
           "node_evaluations": 84,
           "error": null
         },
@@ -257,9 +257,9 @@
           "n_cases": 5,
           "repeats": 15,
           "n_samples": 75,
-          "median_ms": 14.412083008210175,
-          "p95_ms": 14.855417000944726,
-          "total_ms": 71.97137600451242,
+          "median_ms": 15.351583002484404,
+          "p95_ms": 18.820083001628518,
+          "total_ms": 78.72600002156105,
           "node_evaluations": 100015,
           "error": null
         }
@@ -289,30 +289,30 @@
       ]
     },
     "lane": "registry",
-    "selected_capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
-    "fused_capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
+    "selected_capability_id": "affae5e1d864cb23ed88c806ea8ec9c1b05b0fc8e1a264448408a7d6f49434af",
+    "fused_capability_id": "affae5e1d864cb23ed88c806ea8ec9c1b05b0fc8e1a264448408a7d6f49434af",
     "serves_fused": true,
     "output_matches_expected": true,
     "selector_benchmarks": {
-      "ad16d82a44ed245bd7482534811fde97d3c4046e252d4c961c0d5114d5c8f4dd": {
-        "ok": true,
-        "median_ms": 27.422165992902592,
-        "p95_ms": 28.331749999779277,
-        "node_evaluations": 200010,
-        "n_samples": 75
-      },
       "5295322355376bda73d10c4132fce6e9a30ecf7aebd3973b0ab4ce4af084b45d": {
         "ok": true,
-        "median_ms": 27.01583299494814,
-        "p95_ms": 28.81237500696443,
+        "median_ms": 30.856208002660424,
+        "p95_ms": 37.19120800087694,
         "node_evaluations": 200015,
         "n_samples": 75
       },
       "ada997c7fad0700eb2ccabdcf19b13373eb8e3149127e66ef29155d1e23a5513": {
         "ok": true,
-        "median_ms": 26.96529201057274,
-        "p95_ms": 27.717707998817787,
+        "median_ms": 28.85683299973607,
+        "p95_ms": 33.66416700009722,
         "node_evaluations": 200015,
+        "n_samples": 75
+      },
+      "ad16d82a44ed245bd7482534811fde97d3c4046e252d4c961c0d5114d5c8f4dd": {
+        "ok": true,
+        "median_ms": 28.182124995510094,
+        "p95_ms": 30.37225001025945,
+        "node_evaluations": 200010,
         "n_samples": 75
       }
     }
@@ -331,6 +331,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "783008f"
+    "commit": "7b51ffb"
   }
 }

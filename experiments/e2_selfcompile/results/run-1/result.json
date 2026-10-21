@@ -8,16 +8,16 @@
   "llm_calls_per_family_expected": 5,
   "subsequent_llm_calls": 0,
   "mismatched_cases": [],
-  "cost_totals_ms": 126.09526212327182,
+  "cost_totals_ms": 166.1078349716263,
   "cost_by_component_ms": {
-    "classify": 79.33150604367256,
-    "llm_solve": 2.2023330093361437,
-    "compile": 3.381001006346196,
-    "verify": 31.7837910115486,
-    "execute": 1.5545450587524101,
-    "lookup": 7.84208599361591
+    "classify": 106.16575094172731,
+    "llm_solve": 2.3912930191727355,
+    "compile": 4.445082988240756,
+    "verify": 42.53858300216962,
+    "execute": 1.7651689995545894,
+    "lookup": 8.801956020761281
   },
-  "cost_per_verified_task_ms": 3.1523815530817956,
+  "cost_per_verified_task_ms": 4.152695874290657,
   "thresholds": {
     "output_match_rate == 1.0": true,
     "subsequent_llm_calls == 0": true
@@ -28,6 +28,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "713193e"
+    "commit": "7b51ffb"
   }
 }
