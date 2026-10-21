@@ -105,6 +105,37 @@ W-5 (evidence-register staleness) remediated same day (R-13 added, register
 rows 7–10 updated to GREEN with evidence, duplicate row removed); W-3
 (opset expressiveness) risk-registered as R-14.
 
+## D-013 — 2026-10-21 — Phase 5a: real local-model backends + oracle seam
+
+Real models enter via `OllamaBackend` (OpenAI-compatible local endpoint,
+`model.kind: "real-api"`, REAL server-side token counts, bounded
+retry-with-feedback on format errors, temperature 0 with documented hardware
+nondeterminism — rates, not capability ids, are comparable across runs).
+Local Ollama models (0.5b–8b, two families) need no API budget; the same
+backend targets Folsom vLLM/KServe endpoints when access is sorted
+(endpoint-agnostic by design).
+
+The oracle seam: real models have NO `reference` (a model is not its own
+ground truth). The engine now takes an injected `oracle_provider`; wiring
+supplies task-level ground truth (family references — the task spec, never
+the proposer) and skips differential when no oracle exists (property
+evidence still gates admission; differential is not a required gate).
+First real results (smoke, commit `41067ec`): 7–8b models emit
+format-valid, contract-valid, compilable traces at 100% (the hard part);
+semantic correctness varies by model and family (granite3.3:8b CORRECT on
+abs_sum with self-repair; qwen2.5:7b over-composes on normalize) — wrong
+proposals are caught by verification and cost only their tokens, which is
+the platform's designed behavior. Prompt template v3 (strategy + stop rule)
+is the frozen controlled variable for e1-real/e8-real.
+
+## D-014 — 2026-10-21 — Tiered real-model study design
+
+The capability-threshold curve (proposal validity / admission rate vs model
+tier) is the experiment, not a confound: H0's economics favor cheap
+proposers + strong verification. Tier ladder: 0.5b → 1.5b/2b → 7b/8b local
+(available), Folsom Gaudi 8B/30B (blocked on VPN + kubeconfig), frontier
+APIs (blocked on budget authorization).
+
 ## D-010 — 2026-10-21 — Ledger is source of truth; manifests are projections
 
 Authority state lives in the append-only promotion ledger; capability
