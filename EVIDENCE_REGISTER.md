@@ -41,7 +41,7 @@ Statuses are never averaged into a production claim.
 | 27 | All experiments reproduce under hardened verification (adversarial cases in the pool) | GREEN | same frozen datasets; wall-timing figures vary within noise, deterministic figures identical | E2 (100%, 5 calls), E5 (5 vs 90, held-out 100%), E8 (100%, 0 calls), E4 (2 retained, selection passes) — re-run 2026-10-21 after R-17 integration |
 | 28 | E1-real (frontier tier): claude-haiku-4-5 via racmaas proposes verified capabilities | GREEN | 5 task families, frozen dataset, real model, temperature 0 (hardware-nondeterministic; rates not ids) | `experiments/e1_real/results/run-2-racmaas/result.json` — 5/5 admitted, 50/50 reuse correct, **6 LLM calls / 9,799+1,523 tokens total qualification cost** |
 | 29 | E8-real: cross-model transfer from frontier proposer to weak-local reuser | GREEN | claude-qualified capabilities executed by qwen2.5:7b which cannot solve the tasks itself (smoke evidence) | `experiments/e8_real/results/run-1/result.json` — 5/5 families qualified, **50/50 correct, 0 transferer LLM calls** |
-| 30 | Local 7–8b tier admission rates (tier-curve completion) | AMBER | — | e1-real run-1 in flight (granite3.3:8b + qwen2.5:7b) |
+| 30 | Local 7–8b tier admission rates (tier-curve completion) | GREEN | 5 synthetic families; temperature 0; hardware-nondeterministic rates | `experiments/e1_real/results/run-1/result.json` — granite3.3:8b 3/5, qwen2.5:7b 3/5, COMPLEMENTARY failures (union 4/5), cross-model behavioral agreement 10/10 on jointly-solved families |
 
 ## Standing honesty notes
 

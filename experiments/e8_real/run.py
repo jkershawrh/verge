@@ -24,7 +24,15 @@ DEFAULT_PAIR = ["granite3.3:8b", "qwen2.5:7b"]
 
 
 def main() -> int:
-    pair = sys.argv[1:] or DEFAULT_PAIR
+    args = sys.argv[1:]
+    run_label = "run-1"
+    pair = []
+    for arg in args:
+        if arg.startswith("--run="):
+            run_label = arg.split("=", 1)[1]
+        else:
+            pair.append(arg)
+    pair = pair or DEFAULT_PAIR
     qualifier_model, transferer_model = pair[0], pair[1]
     cases = load_dataset("e8-transfer")
 
@@ -93,7 +101,7 @@ def main() -> int:
         "per_family": per_family,
         "status": "complete",
     }
-    out = write_result("e8-real", payload)
+    out = write_result("e8-real", payload, run=run_label)
     print(f"[e8-real] complete -> {out}")
     return 0
 

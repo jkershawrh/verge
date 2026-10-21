@@ -1,7 +1,7 @@
 {
   "scope": "REAL local models. The transferer engine shares ONLY the registry (no traces, no reasoning transfer). Transfer requires registry-lane execution with correct outputs and zero LLM calls. Families the qualifier could not solve are reported as not transferable \u2014 a measured outcome of model capability, not a system failure.",
   "backend_kind": "real-api",
-  "qualifier": "racmaas:claude-haiku-4-5",
+  "qualifier": "granite3.3:8b",
   "transferer": "qwen2.5:7b",
   "per_family": {
     "data.list.reverse_words": {
@@ -10,9 +10,8 @@
       "transferer_llm_calls": 0
     },
     "data.list.sort_words": {
-      "transferable": true,
-      "reuse_correct": "10/10",
-      "transferer_llm_calls": 0
+      "transferable": false,
+      "reason": "qualifier admitted nothing"
     },
     "data.number.abs_sum": {
       "transferable": true,
@@ -20,9 +19,8 @@
       "transferer_llm_calls": 0
     },
     "data.string.normalize_email_list": {
-      "transferable": true,
-      "reuse_correct": "10/10",
-      "transferer_llm_calls": 0
+      "transferable": false,
+      "reason": "qualifier admitted nothing"
     },
     "data.string.upper_join": {
       "transferable": true,
@@ -36,6 +34,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "c75e114"
+    "commit": "a2aa37a"
   }
 }
