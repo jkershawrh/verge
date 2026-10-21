@@ -150,6 +150,44 @@ class OllamaBackend:
             {"role": "system", "content": self._system},
             {"role": "user", "content": self._user_prompt(task)},
         ]
+        return self._solve_messages(messages, task, now)
+
+    def repair(
+        self, task: dict, prior_trace: dict, feedback: list, *,
+        seed: int = 0, now: str | None = None,
+    ) -> dict:
+        """One bounded repair round: re-solve with the rejection feedback.
+
+        Cost accumulates honestly across solve + repair (the returned
+        trace's cost includes the prior trace's counts)."""
+        now = now or _now_iso()
+        prior = {
+            "steps": prior_trace["steps"],
+            "output_binding": prior_trace["output_binding"],
+        }
+        messages = [
+            {"role": "system", "content": self._system},
+            {"role": "user", "content": self._user_prompt(task)},
+            {"role": "assistant", "content": json.dumps(prior)},
+            {
+                "role": "user",
+                "content": (
+                    "Your proposal was rejected: "
+                    + "; ".join(str(f) for f in feedback[:5])
+                    + "\nEmit a corrected JSON object now, following the "
+                    "format rules exactly (config keys nest under "
+                    "\"config\"; higher-order element ops bind extra ports "
+                    "via inner config)."
+                ),
+            },
+        ]
+        trace = self._solve_messages(messages, task, now)
+        trace["cost"]["llm_calls"] += prior_trace["cost"]["llm_calls"]
+        trace["cost"]["llm_tokens_in"] += prior_trace["cost"]["llm_tokens_in"]
+        trace["cost"]["llm_tokens_out"] += prior_trace["cost"]["llm_tokens_out"]
+        return trace
+
+    def _solve_messages(self, messages: list, task: dict, now: str) -> dict:
         tokens_in = 0
         tokens_out = 0
         last_errors: list[str] = []

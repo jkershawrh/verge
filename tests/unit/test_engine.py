@@ -121,6 +121,18 @@ def stubs():
             return R(family_of.get(task_type, lambda v: {"normalized": []})(input_value))
 
     def fake_compile(trace, *, opset_signatures=None):
+        # Mirrors the real compiler's config-shape validation (the E10
+        # failure class): higher-order configs must be {"op": ..., "config"?}.
+        for s in trace["steps"]:
+            if s["op"] in ("list.map", "list.filter"):
+                cfg = s.get("config", {})
+                extra = sorted(set(cfg) - {"op", "config"})
+                if extra:
+                    raise ValueError(
+                        f"compile failed: node {s['step_id']}: config must "
+                        f"be {{\"op\": <op>, \"config\": {{...}}?}} — "
+                        f"unexpected keys: {extra}"
+                    )
         return {
             "ir_version": "1.0.0",
             "opset_version": "1.0.0",

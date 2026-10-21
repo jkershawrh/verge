@@ -68,6 +68,7 @@ class VergeEngine:
         authorization_check: Callable[[str], bool] | None = None,
         selection_policy: Callable[[list], dict] | None = None,
         oracle_provider: Callable[[dict], Callable | None] | None = None,
+        repair_rounds: int = 1,
     ):
         from verge.economics import CostLedger
 
@@ -89,6 +90,7 @@ class VergeEngine:
         self._authorization_check = authorization_check
         self._selection_policy = selection_policy
         self._oracle_provider = oracle_provider
+        self._repair_rounds = max(0, int(repair_rounds))
         self._authorized_families = self._bootstrap_authorized_families()
 
     def _oracle_for(self, task: dict):
@@ -266,55 +268,71 @@ class VergeEngine:
             llm_tokens_out=trace["cost"]["llm_tokens_out"],
         )
 
-        # L5: compile the trace into a canonical graph.
-        t0 = time.monotonic()
-        try:
-            graph = self._compile_trace(trace)
-        except ValueError as exc:
-            return EngineResult(
-                status="error", lane="generative", llm_calls=1,
-                error=f"compile failed: {exc}",
-            )
-        graph_dig = self._graph_digest(graph)
-        self._cost(task_id, "compile", time.monotonic() - t0)
+        # Bounded repair loop (E10 finding): compile and verification
+        # failures feed back to the proposer for up to `repair_rounds`
+        # re-solves. Backends without a repair() method get one attempt
+        # (previous behavior).
+        repairs = 0
+        can_repair = callable(getattr(self._backend, "repair", None))
+        max_repairs = self._repair_rounds if can_repair else 0
 
-        # L6: verification (static + property + differential when an oracle
-        # exists). Real-model backends have no oracle; the oracle seam
-        # (injected provider, or the backend's reference when callable)
-        # supplies task-level ground truth. Without an oracle, differential
-        # evidence is skipped — it is not a required gate.
-        t0 = time.monotonic()
-        static_ev = self._run_static(
-            graph=graph, graph_validator=self._graph_validator, now=now
-        )
-        property_ev = self._run_property(
-            graph=graph, task=task, executor=self._executor,
-            n_generated=self._verify_n, seed=seed, now=now,
-        )
-        oracle = self._oracle_for(task)
-        if oracle is not None:
-            differential_ev = self._run_differential(
-                graph=graph, reference=oracle, task=task,
-                executor=self._executor, n_cases=self._verify_n, seed=seed,
-                now=now,
-            )
-            evidences = [static_ev, property_ev, differential_ev]
-        else:
-            evidences = [static_ev, property_ev]
-        gates = self._evaluate_gates(evidences)
-        self._cost(task_id, "verify", time.monotonic() - t0)
+        while True:
+            # L5: compile the trace into a canonical graph.
+            t0 = time.monotonic()
+            try:
+                graph = self._compile_trace(trace)
+            except ValueError as exc:
+                self._cost(task_id, "compile", time.monotonic() - t0)
+                if repairs >= max_repairs:
+                    return EngineResult(
+                        status="error", lane="generative",
+                        llm_calls=1 + repairs,
+                        error=f"compile failed: {exc}",
+                    )
+                feedback = [f"compile failed: {exc}"]
+            else:
+                graph_dig = self._graph_digest(graph)
+                self._cost(task_id, "compile", time.monotonic() - t0)
 
-        if not gates["ok"]:
-            # Negative evidence is retained; nothing is admitted.
-            for ev in evidences:
-                self._registry.record_evidence(ev)
-            reasons = "; ".join(
-                f"{u['gate']}: {u['reason']}" for u in gates["unsatisfied"]
+                # L6: verification (static + property + differential when
+                # an oracle exists).
+                t0 = time.monotonic()
+                evidences, gates = self._verify_candidate(
+                    graph, task, seed, now
+                )
+                self._cost(task_id, "verify", time.monotonic() - t0)
+
+                if gates["ok"]:
+                    break
+                if repairs >= max_repairs:
+                    # Negative evidence is retained; nothing is admitted.
+                    for ev in evidences:
+                        self._registry.record_evidence(ev)
+                    reasons = "; ".join(
+                        f"{u['gate']}: {u['reason']}"
+                        for u in gates["unsatisfied"]
+                    )
+                    return EngineResult(
+                        status="error", lane="generative",
+                        llm_calls=1 + repairs,
+                        evidence_ids=[e["evidence_id"] for e in evidences],
+                        error=f"verification gates failed: {reasons}",
+                    )
+                feedback = [
+                    f"{u['gate']}: {u['reason']}"
+                    for u in gates["unsatisfied"]
+                ]
+
+            # One bounded repair round with the rejection feedback.
+            repairs += 1
+            trace = self._backend.repair(
+                task, trace, feedback, seed=seed, now=now
             )
-            return EngineResult(
-                status="error", lane="generative", llm_calls=1,
-                evidence_ids=[e["evidence_id"] for e in evidences],
-                error=f"verification gates failed: {reasons}",
+            self._cost(
+                task_id, "llm_repair", 0.0,
+                llm_calls=trace["cost"]["llm_calls"],
+                llm_tokens_in=trace["cost"]["llm_tokens_in"],
+                llm_tokens_out=trace["cost"]["llm_tokens_out"],
             )
 
         # L3/L7/L9: admit → (reactivate if previously revoked) → qualify →
@@ -378,12 +396,37 @@ class VergeEngine:
         result = self._execute_capability(
             capability, task, task_id, now, lane="generative"
         )
-        result.llm_calls = 1
+        result.llm_calls = 1 + repairs
         result.created_capability = True
         result.evidence_ids = evidence_ids
         return result
 
     # ------------------------------------------------------------------
+    def _verify_candidate(
+        self, graph: dict, task: dict, seed: int, now: str
+    ) -> tuple[list, dict]:
+        """Static + property + (when an oracle exists) differential
+        verification, gated by the policy."""
+        static_ev = self._run_static(
+            graph=graph, graph_validator=self._graph_validator, now=now
+        )
+        property_ev = self._run_property(
+            graph=graph, task=task, executor=self._executor,
+            n_generated=self._verify_n, seed=seed, now=now,
+        )
+        oracle = self._oracle_for(task)
+        if oracle is not None:
+            differential_ev = self._run_differential(
+                graph=graph, reference=oracle, task=task,
+                executor=self._executor, n_cases=self._verify_n, seed=seed,
+                now=now,
+            )
+            evidences = [static_ev, property_ev, differential_ev]
+        else:
+            evidences = [static_ev, property_ev]
+        gates = self._evaluate_gates(evidences)
+        return evidences, gates
+
     def _build_manifest(
         self, task: dict, trace: dict, graph: dict, graph_dig: str,
         evidences: list[dict], now: str,
