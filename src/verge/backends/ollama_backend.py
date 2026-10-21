@@ -31,15 +31,28 @@ Emit ONLY a JSON object of shape:
 
 Strategy:
 1. Study the Example input and Expected output — they define the exact transformation.
-2. Express that transformation with the FEWEST ops from the catalog. The catalog contains DEDICATED single ops for common transformations — case changes (string.to_lower, string.to_upper), whitespace (string.trim), absolute value (number.abs), sorting (list.sort), summation (list.sum), joining (string.join). NEVER decompose a transformation the catalog already provides (e.g. do NOT lowercase by replacing letters one by one).
+2. Express that transformation with the FEWEST ops from the catalog. The catalog contains DEDICATED single ops for common transformations — case changes (string.to_lower, string.to_upper), whitespace (string.trim), absolute value (number.abs), sorting (list.sort), summation (list.sum), joining (string.join). NEVER decompose a transformation the catalog already provides.
 3. Verify your chain against the example before answering. STOP as soon as the transformation is complete — extra steps make the output WRONG.
 
 Rules:
 - Steps form a chain. An input port value is {"ref": "input.<path>"} or {"ref": "$<step_id>"} for a previous step's output, or a literal (wrap composite literals as {"literal": ...}).
 - Use EXACTLY the input port names each op declares.
 - The first step usually reads the task input: op "map.get" with inputs {"map": {"ref": "input"}, "key": "<input key>"}.
-- list.map applies one element op over a list: inputs {"l": {"ref": "$prev"}}, config {"op": "<element op>"}.
 - output_binding assembles the result object, e.g. {"<output key>": {"ref": "$last"}}.
+
+Powerful composition forms (USE THESE for multi-step per-element work):
+- list.map with a CHAIN of element ops, each with its own config:
+  {"op": "list.map", "inputs": {"l": {"ref": "$prev"}},
+   "config": {"ops": [{"op": "map.get", "config": {"key": "name"}}, {"op": "string.trim"}]}}
+  Each element flows through the chain; per-stage config keys bind remaining ports.
+- list.filter with a CHAIN (final op must return boolean):
+  {"op": "list.filter", "inputs": {"l": {"ref": "$prev"}},
+   "config": {"ops": [{"op": "map.get", "config": {"key": "active"}}, {"op": "compare.eq", "config": {"b": true}}]}}
+- logic.case for multi-way threshold/conditional mapping:
+  {"op": "logic.case", "inputs": {"value": {"ref": "$prev"}},
+   "config": {"cases": [{"gte": 80, "then": "high"}, {"gte": 50, "then": "medium"}], "default": "low"}}
+  First match wins; non-numbers return the default.
+- These compose: list.map can use logic.case as an element op for per-element classification.
 
 Available ops:
 {catalog}
