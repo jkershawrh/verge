@@ -1,0 +1,88 @@
+{
+  "scope": "REAL production stream: infra01 cascade-compression state backups at commit fb88504 (four instances: k8s, aap, knowledge, memory). Observability classification signals \u2014 measures family STRUCTURE (the necessary condition for capability-accumulation economics), not end-to-end VERGE value on this domain. Hypothetical economics: one LLM qualification per family vs one call per signal.",
+  "dataset_digest": "ca84b05466512f641afe6862807789ecb0929019e7b5d54779f33acaf7b5f904",
+  "totals": {
+    "signals": 17621793,
+    "type_families": 171,
+    "context_families": 6675,
+    "signals_per_type_family": 103051.4,
+    "signals_per_context_family": 2640.0
+  },
+  "hypothetical_accumulation_economics": {
+    "llm_calls_with_accumulation": 171,
+    "llm_calls_without": 17621793,
+    "avoidance_rate": 0.9999902961066448,
+    "at_context_granularity": {
+      "llm_calls_with_accumulation": 6675,
+      "avoidance_rate": 0.9996212076716597
+    }
+  },
+  "per_source": {
+    "k8s": {
+      "signals": 14710507,
+      "type_families": 127,
+      "context_families": 5636,
+      "signals_per_type_avg": 115830.8,
+      "top10_type_concentration": 0.797,
+      "activated_rule_agents": 67,
+      "top_types": {
+        "pool_low": 2226507,
+        "event_claimmisbound": 1687370,
+        "event_deprecatedannotation": 1574127,
+        "event_logging": 1509743,
+        "event_unhealthy": 995917
+      }
+    },
+    "aap": {
+      "signals": 2881767,
+      "type_families": 22,
+      "context_families": 22,
+      "signals_per_type_avg": 130989.4,
+      "top10_type_concentration": 0.997,
+      "activated_rule_agents": 9,
+      "top_types": {
+        "task_runner_on_skipped": 2363339,
+        "task_warning": 299850,
+        "task_verbose": 65186,
+        "task_runner_on_ok": 48422,
+        "job_failed": 22958
+      }
+    },
+    "knowledge": {
+      "signals": 29519,
+      "type_families": 23,
+      "context_families": 1017,
+      "signals_per_type_avg": 1283.4,
+      "top10_type_concentration": 0.992,
+      "activated_rule_agents": 2,
+      "top_types": {
+        "documentation_update": 16710,
+        "regular_commit": 4917,
+        "pr_abandoned": 2931,
+        "hotfix_pattern": 1654,
+        "pr_merged": 1210
+      }
+    },
+    "memory": {
+      "signals": 0,
+      "type_families": 0,
+      "context_families": 0,
+      "signals_per_type_avg": 0,
+      "top10_type_concentration": 0.0,
+      "activated_rule_agents": 0,
+      "top_types": {}
+    }
+  },
+  "thresholds": {
+    "families_lt_signals_by_100x": true,
+    "avoidance_rate_reported": true
+  },
+  "status": "pass",
+  "experiment_id": "e11-repetition",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "80b3af4"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "baselines": [
+    "per-signal LLM (no accumulation)"
+  ],
+  "controlled_variables": [
+    "source snapshots fixed at commit fb88504",
+    "family granularity (signal_type, signal_type:context)"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e11-workload-repetition",
+  "failure_thresholds": {},
+  "frozen_dataset": {
+    "n_cases": 4,
+    "path": "external: cascade-compression/local-evidence/infra01-state-backups/*.json",
+    "sha256": "computed-at-run-over-the-four-backup-files"
+  },
+  "hypothesis": "A real production signal stream (infra01, cascade-compression state backups) exhibits family structure with repetition rates sufficient to fund capability-accumulation economics: distinct task families are orders of magnitude fewer than total signals, so one-time per-family qualification amortizes over thousands of executions.",
+  "runner": {
+    "command": "uv run python -m experiments.e11_repetition.run",
+    "entry": null
+  },
+  "status": "complete",
+  "success_thresholds": {
+    "avoidance_rate_reported": true,
+    "families_lt_signals_by_100x": true
+  }
+}

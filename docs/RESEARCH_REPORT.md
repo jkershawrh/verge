@@ -195,6 +195,13 @@ model's capability. The frontier model was needed only for the single
    ids, are comparable across runs.
 7. **One frontier proposer tier** (haiku-4-5); sonnet-class and
    API-budgeted tiers untested.
+8. **The economics assumption is now measured on real data**: a real
+   production stream (infra01, 17.6M signals across 171 type families —
+   103,051× repetition) satisfies the family-structure necessary condition
+   by five orders of magnitude (`experiments/e11_repetition`). That stream
+   is observability classification, not data transformation — the oracle
+   question (Rub 2) and opset breadth (Rub 1) remain the binding
+   constraints for transferring this economics to general task workloads.
 
 ## 7. Related work (ecosystem)
 
