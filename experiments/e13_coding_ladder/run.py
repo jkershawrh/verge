@@ -84,7 +84,10 @@ def main() -> int:
         for proposer in PROPOSERS:
             backend = make_backend(proposer, max_attempts=3, timeout_s=300)
             t0 = time.time()
-            graph, trace, status, error = _propose_and_compile(backend, task)
+            try:
+                graph, trace, status, error = _propose_and_compile(backend, task)
+            except Exception as exc:  # one task's backend failure never kills the run
+                graph, trace, status, error = None, None, "backend-fail", str(exc)[:120]
             entry = {"status": status}
             if graph is not None:
                 outputs = []

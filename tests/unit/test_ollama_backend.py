@@ -197,3 +197,37 @@ def test_malformed_step_fields_are_format_errors():
     system = seen["messages"][0]["content"]
     assert "list.map" in system  # op catalog present
     assert "map.get" in system
+
+
+def test_transport_errors_are_retried_not_crashes():
+    """A gateway 502/timeout mid-run is a retryable transport error, never
+    an unhandled exception that kills the experiment."""
+    import urllib.error
+
+    from verge.backends import OllamaBackend
+
+    calls = []
+
+    def post(url, payload, timeout):
+        calls.append(payload)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(
+                url, 502, "upstream connect failed", hdrs=None, fp=None)
+        return _ok_response(json.dumps(VALID_PROPOSAL))(url, payload, timeout)
+
+    backend = OllamaBackend("granite3.3:8b", post=post)
+    trace = backend.solve(_task(), seed=0, now=NOW)
+    assert trace["cost"]["llm_calls"] == 2
+
+
+def test_transport_errors_exhaust_into_clean_failure():
+    import urllib.error
+
+    from verge.backends import OllamaBackend
+
+    def post(url, payload, timeout):
+        raise urllib.error.URLError("connection refused")
+
+    backend = OllamaBackend("granite3.3:8b", post=post, max_attempts=2)
+    with pytest.raises(NotImplementedError, match="transport"):
+        backend.solve(_task(), seed=0, now=NOW)

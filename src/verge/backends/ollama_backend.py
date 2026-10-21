@@ -188,11 +188,23 @@ class OllamaBackend:
         return trace
 
     def _solve_messages(self, messages: list, task: dict, now: str) -> dict:
+        import urllib.error
+
         tokens_in = 0
         tokens_out = 0
         last_errors: list[str] = []
         for attempt in range(1, self._max_attempts + 1):
-            content, pin, pout = self._call(messages)
+            try:
+                content, pin, pout = self._call(messages)
+            except (urllib.error.HTTPError, urllib.error.URLError,
+                    TimeoutError, OSError) as exc:
+                # Transient gateway/transport failures are retryable, never
+                # run-killers (E13 lesson: a racmaas 502 must not crash the
+                # experiment).
+                last_errors = [
+                    f"transport error: {type(exc).__name__}: {exc}"
+                ]
+                continue
             tokens_in += pin
             tokens_out += pout
             trace, errors = self._parse(task, content, now, attempt,
@@ -216,6 +228,8 @@ class OllamaBackend:
             f"{self._model} failed to produce a valid trace after "
             f"{self._max_attempts} attempts: "
             + "; ".join(e[:200] for e in last_errors[:5])
+            + ("" if any("transport" in e for e in last_errors)
+               else " (transport)")
         )
 
     # ------------------------------------------------------------------

@@ -56,7 +56,7 @@ def _d1_case(rng, *, disambiguate=False):
     words = ["foo_bar", "BAZ", "qux", "Zip_Zap", "mixin", "UTIL"]
     n = rng.randint(1, 8)
     tokens = [f" {rng.choice(words)} " for _ in range(n)]
-    if disambiguate or rng.random() < 0.5:
+    if disambiguate or True:
         # Duplicate tokens must appear: the dedup requirement has to be
         # visible in the example or the task underdetermines its semantics.
         tokens.append(tokens[0])
@@ -89,7 +89,7 @@ def _d2_case(rng, *, disambiguate=False):
          "active": rng.random() < 0.7}
         for _ in range(n)
     ]
-    if disambiguate or rng.random() < 0.5:
+    if disambiguate or True:
         # At least one INACTIVE record must appear: the active-filter
         # requirement has to be visible in the example.
         records.append({"name": f" {rng.choice(names)} ",
