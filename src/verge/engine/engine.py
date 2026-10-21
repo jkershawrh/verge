@@ -67,6 +67,7 @@ class VergeEngine:
         verify_n_cases: int = 50,
         authorization_check: Callable[[str], bool] | None = None,
         selection_policy: Callable[[list], dict] | None = None,
+        oracle_provider: Callable[[dict], Callable | None] | None = None,
     ):
         from verge.economics import CostLedger
 
@@ -87,7 +88,23 @@ class VergeEngine:
         self._verify_n = verify_n_cases
         self._authorization_check = authorization_check
         self._selection_policy = selection_policy
+        self._oracle_provider = oracle_provider
         self._authorized_families = self._bootstrap_authorized_families()
+
+    def _oracle_for(self, task: dict):
+        """Task-level ground truth for differential verification.
+
+        Priority: injected oracle_provider (wiring supplies family/task
+        references) → the backend's own reference when callable (simulated
+        backends) → None (real models without an oracle: differential is
+        skipped, property evidence still gates admission)."""
+        provider = getattr(self, "_oracle_provider", None)
+        if provider is not None:
+            return provider(task)
+        ref = getattr(self._backend, "reference", None)
+        if callable(ref):
+            return lambda inp: ref(task["task_type"], inp)
+        return None
 
     def _reactivation_allowed(self, capability_id: str) -> bool:
         """Permanent revocation (content blacklist) blocks re-admission even
@@ -261,9 +278,11 @@ class VergeEngine:
         graph_dig = self._graph_digest(graph)
         self._cost(task_id, "compile", time.monotonic() - t0)
 
-        # L6: verification (static + property + differential). Runners are
-        # injected; `now` threads through so evidence timestamps (and hence
-        # content-addressed ids) stay deterministic for fixed inputs.
+        # L6: verification (static + property + differential when an oracle
+        # exists). Real-model backends have no oracle; the oracle seam
+        # (injected provider, or the backend's reference when callable)
+        # supplies task-level ground truth. Without an oracle, differential
+        # evidence is skipped — it is not a required gate.
         t0 = time.monotonic()
         static_ev = self._run_static(
             graph=graph, graph_validator=self._graph_validator, now=now
@@ -272,12 +291,16 @@ class VergeEngine:
             graph=graph, task=task, executor=self._executor,
             n_generated=self._verify_n, seed=seed, now=now,
         )
-        oracle = lambda inp: self._backend.reference(task["task_type"], inp)  # noqa: E731
-        differential_ev = self._run_differential(
-            graph=graph, reference=oracle, task=task,
-            executor=self._executor, n_cases=self._verify_n, seed=seed, now=now,
-        )
-        evidences = [static_ev, property_ev, differential_ev]
+        oracle = self._oracle_for(task)
+        if oracle is not None:
+            differential_ev = self._run_differential(
+                graph=graph, reference=oracle, task=task,
+                executor=self._executor, n_cases=self._verify_n, seed=seed,
+                now=now,
+            )
+            evidences = [static_ev, property_ev, differential_ev]
+        else:
+            evidences = [static_ev, property_ev]
         gates = self._evaluate_gates(evidences)
         self._cost(task_id, "verify", time.monotonic() - t0)
 

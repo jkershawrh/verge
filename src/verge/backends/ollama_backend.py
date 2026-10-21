@@ -1,0 +1,251 @@
+"""Real-model backend over an OpenAI-compatible local endpoint (Ollama).
+
+Honesty model (D-03 lineage, upgraded for real models):
+- ``model.kind: "real-api"`` — these are real local models, not test doubles.
+- REAL token counts from the server's own accounting.
+- NO oracle: a real model is not its own ground truth. ``reference`` is
+  deliberately absent; the engine's oracle seam supplies task-level ground
+  truth (family references / declared expectations) for differential runs.
+- HTTP is injectable (``post``) so unit tests are hermetic.
+- Temperature 0, but hardware nondeterminism means traces may vary between
+  runs; content addressing absorbs this — each run admits only what it
+  verifies. Capability ids are therefore NOT guaranteed stable across runs
+  for this backend (documented in the e1-real/e8-real manifests).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from typing import Any, Callable
+
+from verge.contracts import validation_errors
+from verge.hashing import digest_json
+
+Post = Callable[[str, dict, float], dict]
+
+_SYSTEM_TEMPLATE = """You are a computational-graph composer for the VERGE platform.
+Emit ONLY a JSON object of shape:
+{"steps": [{"step_id": "s0", "op": "<op>", "inputs": {...}, "config": {...}?}, ...],
+ "output_binding": {...}}
+
+Strategy:
+1. Study the Example input and Expected output — they define the exact transformation.
+2. Express that transformation with the FEWEST ops from the catalog. The catalog contains DEDICATED single ops for common transformations — case changes (string.to_lower, string.to_upper), whitespace (string.trim), absolute value (number.abs), sorting (list.sort), summation (list.sum), joining (string.join). NEVER decompose a transformation the catalog already provides (e.g. do NOT lowercase by replacing letters one by one).
+3. Verify your chain against the example before answering. STOP as soon as the transformation is complete — extra steps make the output WRONG.
+
+Rules:
+- Steps form a chain. An input port value is {"ref": "input.<path>"} or {"ref": "$<step_id>"} for a previous step's output, or a literal (wrap composite literals as {"literal": ...}).
+- Use EXACTLY the input port names each op declares.
+- The first step usually reads the task input: op "map.get" with inputs {"map": {"ref": "input"}, "key": "<input key>"}.
+- list.map applies one element op over a list: inputs {"l": {"ref": "$prev"}}, config {"op": "<element op>"}.
+- output_binding assembles the result object, e.g. {"<output key>": {"ref": "$last"}}.
+
+Available ops:
+{catalog}
+
+Example (a DIFFERENT task family — format reference only):
+{example}"""
+
+_EXAMPLE = json.dumps(
+    {
+        "steps": [
+            {"step_id": "s0", "op": "map.get",
+             "inputs": {"map": {"ref": "input"}, "key": "words"}},
+            {"step_id": "s1", "op": "list.map",
+             "inputs": {"l": {"ref": "$s0"}}, "config": {"op": "string.to_upper"}},
+            {"step_id": "s2", "op": "string.join",
+             "inputs": {"list": {"ref": "$s1"}, "separator": ", "}},
+        ],
+        "output_binding": {"shouted": {"ref": "$s2"}},
+    },
+    indent=1,
+)
+
+
+def _op_catalog() -> str:
+    from verge.runtime import list_ops, op_signature
+
+    lines = []
+    for op in list_ops():
+        sig = op_signature(op)
+        ports = ", ".join(f"{p}: {t}" for p, t in sig["inputs"].items())
+        lines.append(f"- {op}({ports}) -> {sig['output']}")
+    return "\n".join(lines)
+
+
+def _default_post(url: str, payload: dict, timeout: float) -> dict:
+    import urllib.request
+
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class OllamaBackend:
+    """A real local model as a VERGE backend (OpenAI-compatible server)."""
+
+    reference = None  # real models have no oracle (see module docstring)
+
+    def __init__(
+        self,
+        model: str,
+        url: str = "http://localhost:11434",
+        *,
+        post: Post | None = None,
+        max_attempts: int = 3,
+        timeout_s: float = 180.0,
+    ):
+        self._model = model
+        self._url = url.rstrip("/")
+        self._post = post or _default_post
+        self._max_attempts = max(1, int(max_attempts))
+        self._timeout_s = timeout_s
+        # NB: replace(), not .format() — the template contains literal JSON
+        # braces that must not be interpreted as format fields.
+        self._system = (
+            _SYSTEM_TEMPLATE.replace("{catalog}", _op_catalog())
+            .replace("{example}", _EXAMPLE)
+        )
+
+    def identity(self) -> dict:
+        host = self._url.split("//")[-1]
+        return {
+            "identity": f"ollama:{self._model}@{host}",
+            "kind": "real-api",
+        }
+
+    # ------------------------------------------------------------------
+    def solve(self, task: dict, *, seed: int = 0, now: str | None = None) -> dict:
+        now = now or _now_iso()
+        messages = [
+            {"role": "system", "content": self._system},
+            {"role": "user", "content": self._user_prompt(task)},
+        ]
+        tokens_in = 0
+        tokens_out = 0
+        last_errors: list[str] = []
+        for attempt in range(1, self._max_attempts + 1):
+            response = self._post(
+                f"{self._url}/api/chat",
+                {
+                    "model": self._model,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.0},
+                    "messages": messages,
+                },
+                self._timeout_s,
+            )
+            tokens_in += int(response.get("prompt_eval_count") or 0)
+            tokens_out += int(response.get("eval_count") or 0)
+            content = (response.get("message") or {}).get("content", "")
+            trace, errors = self._parse(task, content, now, attempt,
+                                        tokens_in, tokens_out)
+            if not errors:
+                return trace
+            last_errors = errors
+            messages = messages + [
+                {"role": "assistant", "content": content[:2000]},
+                {
+                    "role": "user",
+                    "content": (
+                        "Your previous output was rejected: "
+                        + "; ".join(errors[:5])
+                        + "\nEmit a corrected JSON object now, following the "
+                        "format rules exactly."
+                    ),
+                },
+            ]
+        raise NotImplementedError(
+            f"{self._model} failed to produce a valid trace after "
+            f"{self._max_attempts} attempts: "
+            + "; ".join(e[:200] for e in last_errors[:5])
+        )
+
+    # ------------------------------------------------------------------
+    def _user_prompt(self, task: dict) -> str:
+        example_case = next(
+            (c for c in task["acceptance"]["test_cases"] if "expected" in c),
+            None,
+        )
+        lines = [
+            f"Task type: {task['task_type']}",
+            f"Input schema: {json.dumps(task['input_schema'])}",
+            f"Output schema: {json.dumps(task['output_schema'])}",
+        ]
+        if example_case is not None:
+            lines.append(
+                "Example input: "
+                + json.dumps(example_case["input"])
+            )
+            lines.append(
+                "Expected output: "
+                + json.dumps(example_case["expected"])
+            )
+        lines.append(
+            "Emit the JSON graph (steps + output_binding) that computes "
+            "this transformation for ANY conforming input."
+        )
+        return "\n".join(lines)
+
+    def _parse(
+        self, task: dict, content: str, now: str, attempt: int,
+        tokens_in: int, tokens_out: int,
+    ) -> tuple[dict | None, list[str]]:
+        text = content.strip()
+        if text.startswith("```"):
+            text = text.strip("`")
+            if text.lower().startswith("json"):
+                text = text[4:]
+        try:
+            proposal = json.loads(text)
+        except ValueError as exc:
+            return None, [f"response was not json: {exc}"]
+        if not isinstance(proposal, dict):
+            return None, ["response was not a JSON object"]
+        errors: list[str] = []
+        steps = proposal.get("steps")
+        binding = proposal.get("output_binding")
+        if not isinstance(steps, list) or not steps:
+            return None, ["'steps' must be a non-empty array"]
+        if binding is None:
+            return None, ["'output_binding' is missing"]
+
+        from verge.runtime import list_ops
+
+        known_ops = set(list_ops())
+        for step in steps:
+            op = step.get("op")
+            if op not in known_ops:
+                errors.append(
+                    f"unknown op {op!r} (step {step.get('step_id')!r}); use "
+                    "only the listed ops"
+                )
+
+        body = {
+            "model": self.identity(),
+            "task_digest": digest_json(task),
+            "steps": steps,
+            "output_binding": binding,
+            "cost": {
+                "llm_calls": attempt,
+                "llm_tokens_in": tokens_in,
+                "llm_tokens_out": tokens_out,
+            },
+            "created_at": now,
+        }
+        trace = {"trace_id": digest_json(body), **body}
+        contract_errors = validation_errors(trace, "verge.trace")
+        errors.extend(contract_errors)
+        if errors:
+            return None, errors
+        return trace, []

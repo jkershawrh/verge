@@ -404,6 +404,36 @@ def test_advisory_revocation_still_reactivates():
     assert result.llm_calls == 1
 
 
+def test_backend_without_oracle_skips_differential_and_still_admits():
+    """Real-model backends have no reference oracle; the engine must admit
+    on static+property evidence (differential is not a required gate) —
+    the oracle seam (family/task ground truth) is injected by wiring."""
+    st = stubs()
+
+    class NoOracleBackend:
+        def identity(self):
+            return {"identity": "real:mock", "kind": "real-api"}
+
+        def solve(self, task, *, seed=0, now=None):
+            alpha = __import__("verge.backends", fromlist=["make_alpha"]).make_alpha()
+            return alpha.solve(task, seed=seed, now=now)
+
+        reference = None  # real models have no oracle
+
+    engine = make_engine(st, backend=NoOracleBackend())
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.status == "ok", result.error
+    assert result.created_capability is True
+    # Differential evidence absent; property evidence present — check the
+    # ADMITTED manifest's verification record.
+    manifest = st["registry"].manifests[result.capability_id]
+    kinds = {v["kind"] for v in manifest["verification"]}
+    assert "property" in kinds
+    assert "differential" not in kinds
+
+
 def test_promotion_flow_qualifies_then_authorizes():
     st = stubs()
     engine = make_engine(st)

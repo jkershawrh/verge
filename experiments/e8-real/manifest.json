@@ -1,0 +1,22 @@
+{
+  "experiment_id": "e8-real",
+  "hypothesis": "A capability qualified by one real model (e.g. granite3.3) is retrieved and executed by a different real model's engine (e.g. qwen2.5) with zero re-reasoning calls and correct outputs — real cross-model transfer through the registry, no trace sharing.",
+  "baselines": ["beta-from-scratch"],
+  "frozen_dataset": {
+    "path": "../e8-transfer/dataset.jsonl",
+    "sha256": "see e8-transfer manifest (shared frozen dataset, 50 cases)",
+    "n_cases": 50
+  },
+  "controlled_variables": ["opset_version", "verification_policy", "prompt_template", "temperature=0"],
+  "success_thresholds": {
+    "transfer_llm_calls": 0,
+    "transfer_correctness_on_executed": 1.0
+  },
+  "failure_thresholds": {},
+  "runner": {
+    "command": "uv run python -m experiments.e8_real.run",
+    "entry": null
+  },
+  "created_at": "2026-10-21T00:00:00Z",
+  "status": "declared"
+}

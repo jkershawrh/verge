@@ -84,6 +84,7 @@ def build_engine(
     selection_policy: Any | None = None,
 ) -> WiredEngine:
     from verge.backends import make_alpha
+    from verge.backends.families import FAMILIES
     from verge.compiler import compile_trace
     from verge.engine import VergeEngine
     from verge.engine.projection import ledger_authoritative_status
@@ -168,6 +169,18 @@ def build_engine(
         )
         return _to_evidence(report, created_at=now or _now_iso())
 
+    def oracle_provider(task: dict):
+        """Task-level ground truth: the family reference for known task
+        types (the task spec, never the proposer), else the backend's own
+        reference when it has one, else None (differential skipped)."""
+        fam = FAMILIES.get(task["task_type"])
+        if fam is not None:
+            return lambda inp: fam["reference"](inp)
+        ref = getattr(backend, "reference", None)
+        if callable(ref):
+            return lambda inp: ref(task["task_type"], inp)
+        return None
+
     engine = VergeEngine(
         registry=registry,
         backend=backend or make_alpha(),
@@ -184,5 +197,6 @@ def build_engine(
         verify_n_cases=verify_n_cases,
         authorization_check=authorization_check,
         selection_policy=selection_policy,
+        oracle_provider=oracle_provider,
     )
     return WiredEngine(engine=engine, registry=registry, root=root)

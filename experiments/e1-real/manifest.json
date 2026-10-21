@@ -1,0 +1,23 @@
+{
+  "experiment_id": "e1-real",
+  "hypothesis": "Real, architecturally independent local models (qwen vs granite families) can propose valid VERGE traces that compile to graphs, pass verification gates, and yield behaviorally equivalent capabilities for the same task families; proposal validity and admission rates are measured as first-class outcomes across model tiers (0.5b floor, 1.5b/2b, 7-8b when pulled).",
+  "baselines": ["simulated-alpha", "direct-codegen"],
+  "frozen_dataset": {
+    "path": "../e1-sim/dataset.jsonl",
+    "sha256": "see e1-sim manifest (shared frozen dataset, 50 cases)",
+    "n_cases": 50
+  },
+  "controlled_variables": ["opset_version", "verification_policy", "prompt_template", "temperature=0", "task_families"],
+  "success_thresholds": {
+    "behavioral_equivalence_on_admitted": 1.0,
+    "validity_and_admission_rates_reported_per_tier": true,
+    "reuse_zero_llm_verified": true
+  },
+  "failure_thresholds": {},
+  "runner": {
+    "command": "uv run python -m experiments.e1_real.run",
+    "entry": null
+  },
+  "created_at": "2026-10-21T00:00:00Z",
+  "status": "declared"
+}
