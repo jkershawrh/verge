@@ -1,0 +1,162 @@
+{
+  "corpus": [
+    {
+      "task_id": "t01", "task_type": "corp.data.record.extract_nested",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Extract user.profile.email (lowercased) from each record.",
+      "input_schema": {"type": "object", "required": ["records"], "properties": {"records": {"type": "array", "items": {"type": "object"}}}},
+      "output_schema": {"type": "object", "required": ["emails"], "properties": {"emails": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"records": [{"user": {"profile": {"email": "  Ann@Ex.COM "}}}, {"user": {"profile": {"email": "bob@ex.com"}}}]},
+      "expected": {"emails": ["ann@ex.com", "bob@ex.com"]}
+    },
+    {
+      "task_id": "t02", "task_type": "corp.data.string.case_insensitive_dedup",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Case-insensitive deduplication of tags, preserving first occurrence order.",
+      "input_schema": {"type": "object", "required": ["tags"], "properties": {"tags": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["unique"], "properties": {"unique": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"tags": ["Red", "red", "BLUE", "blue", "Red"]},
+      "expected": {"unique": ["Red", "BLUE"]}
+    },
+    {
+      "task_id": "t03", "task_type": "corp.data.list.csv_field_cleanup",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Split comma-separated line into trimmed fields, drop empties.",
+      "input_schema": {"type": "object", "required": ["line"], "properties": {"line": {"type": "string"}}},
+      "output_schema": {"type": "object", "required": ["fields"], "properties": {"fields": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"line": " a , b ,, c "},
+      "expected": {"fields": ["a", "b", "c"]}
+    },
+    {
+      "task_id": "t04", "task_type": "corp.data.number.threshold_filter_sort",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Keep scores above 50, sorted descending.",
+      "input_schema": {"type": "object", "required": ["scores"], "properties": {"scores": {"type": "array", "items": {"type": "number"}}}},
+      "output_schema": {"type": "object", "required": ["kept"], "properties": {"kept": {"type": "array", "items": {"type": "number"}}}},
+      "example_input": {"scores": [30, 80, 55, 12, 90]},
+      "expected": {"kept": [90, 80, 55]}
+    },
+    {
+      "task_id": "t05", "task_type": "corp.data.string.status_code_mapping",
+      "class": "conditional mapping (small fixed set)",
+      "expected_expressible": true,
+      "description": "Map 200->OK, 404->MISSING, other->UNKNOWN (per element).",
+      "input_schema": {"type": "object", "required": ["codes"], "properties": {"codes": {"type": "array", "items": {"type": "number"}}}},
+      "output_schema": {"type": "object", "required": ["labels"], "properties": {"labels": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"codes": [200, 500, 404]},
+      "expected": {"labels": ["OK", "UNKNOWN", "MISSING"]}
+    },
+    {
+      "task_id": "t06", "task_type": "corp.data.string.field_upper_join",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Uppercase words joined with dashes.",
+      "input_schema": {"type": "object", "required": ["words"], "properties": {"words": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["joined"], "properties": {"joined": {"type": "string"}}},
+      "example_input": {"words": ["alpha", "beta"]},
+      "expected": {"joined": "ALPHA-BETA"}
+    },
+    {
+      "task_id": "t07", "task_type": "corp.data.string.url_host_extraction",
+      "class": "regex extraction",
+      "expected_expressible": false,
+      "blocking_gap": "regex (host extraction from arbitrary URLs needs pattern matching beyond split)",
+      "description": "Extract the hostname from each URL.",
+      "input_schema": {"type": "object", "required": ["urls"], "properties": {"urls": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["hosts"], "properties": {"hosts": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"urls": ["https://a.example.com/x", "http://b.org"]},
+      "expected": {"hosts": ["a.example.com", "b.org"]}
+    },
+    {
+      "task_id": "t08", "task_type": "corp.data.temporal.date_reformat",
+      "class": "dates",
+      "expected_expressible": false,
+      "blocking_gap": "date ops (ISO to US format needs date parsing/formatting)",
+      "description": "Reformat ISO dates (YYYY-MM-DD) to US format (MM/DD/YYYY).",
+      "input_schema": {"type": "object", "required": ["dates"], "properties": {"dates": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["us"], "properties": {"us": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"dates": ["2026-10-21", "2025-01-05"]},
+      "expected": {"us": ["10/21/2026", "01/05/2025"]}
+    },
+    {
+      "task_id": "t09", "task_type": "corp.data.aggregation.word_counts",
+      "class": "aggregation-by-key",
+      "expected_expressible": false,
+      "blocking_gap": "group-by/count aggregation (needs key-value accumulation)",
+      "description": "Count occurrences of each word.",
+      "input_schema": {"type": "object", "required": ["words"], "properties": {"words": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["counts"], "properties": {"counts": {"type": "object"}}},
+      "example_input": {"words": ["a", "b", "a"]},
+      "expected": {"counts": {"a": 2, "b": 1}}
+    },
+    {
+      "task_id": "t10", "task_type": "corp.data.number.format_currency",
+      "class": "number-to-string formatting",
+      "expected_expressible": false,
+      "blocking_gap": "number->string conversion with padding (no tostring op, no zero-padding)",
+      "description": "Format prices as $X.XX (two decimals, zero-padded).",
+      "input_schema": {"type": "object", "required": ["prices"], "properties": {"prices": {"type": "array", "items": {"type": "number"}}}},
+      "output_schema": {"type": "object", "required": ["formatted"], "properties": {"formatted": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"prices": [3.5, 12]},
+      "expected": {"formatted": ["$3.50", "$12.00"]}
+    },
+    {
+      "task_id": "t11", "task_type": "corp.data.list.running_totals",
+      "class": "stateful scan",
+      "expected_expressible": false,
+      "blocking_gap": "stateful scan (running totals need accumulation across elements)",
+      "description": "Running totals of the values.",
+      "input_schema": {"type": "object", "required": ["values"], "properties": {"values": {"type": "array", "items": {"type": "number"}}}},
+      "output_schema": {"type": "object", "required": ["totals"], "properties": {"totals": {"type": "array", "items": {"type": "number"}}}},
+      "example_input": {"values": [1, 2, 3]},
+      "expected": {"totals": [1, 3, 6]}
+    },
+    {
+      "task_id": "t12", "task_type": "corp.data.list.zip_pairs",
+      "class": "multi-list combination",
+      "expected_expressible": false,
+      "blocking_gap": "zip/element-wise combination of two lists",
+      "description": "Pair elements of two lists positionally into label:value strings.",
+      "input_schema": {"type": "object", "required": ["labels", "values"], "properties": {"labels": {"type": "array", "items": {"type": "string"}}, "values": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["pairs"], "properties": {"pairs": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"labels": ["a", "b"], "values": ["1", "2"]},
+      "expected": {"pairs": ["a=1", "b=2"]}
+    },
+    {
+      "task_id": "t13", "task_type": "corp.data.filter.composite_predicate",
+      "class": "predicate composition in filters",
+      "expected_expressible": false,
+      "blocking_gap": "filter predicates are single element ops; composing (contains AND length>N) needs predicate composition",
+      "description": "Keep strings containing 'err' AND longer than 8 characters.",
+      "input_schema": {"type": "object", "required": ["lines"], "properties": {"lines": {"type": "array", "items": {"type": "string"}}}},
+      "output_schema": {"type": "object", "required": ["kept"], "properties": {"kept": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"lines": ["error: x", "err: tiny", "info ok", "error: something"]},
+      "expected": {"kept": ["error: something"]}
+    },
+    {
+      "task_id": "t14", "task_type": "corp.data.record.flatten_one_level",
+      "class": "per-record reshaping",
+      "expected_expressible": true,
+      "description": "Flatten one level of nested tag lists.",
+      "input_schema": {"type": "object", "required": ["groups"], "properties": {"groups": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}}}},
+      "output_schema": {"type": "object", "required": ["flat"], "properties": {"flat": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"groups": [["a", "b"], ["c"]]},
+      "expected": {"flat": ["a", "b", "c"]}
+    },
+    {
+      "task_id": "t15", "task_type": "corp.data.string.template_render",
+      "class": "string templating with multiple fields",
+      "expected_expressible": false,
+      "blocking_gap": "multi-field template rendering needs element-wise access to several record fields (single-element map binding)",
+      "description": "Render each record as 'NAME=VALUE' from its name/value fields.",
+      "input_schema": {"type": "object", "required": ["records"], "properties": {"records": {"type": "array", "items": {"type": "object"}}}},
+      "output_schema": {"type": "object", "required": ["rendered"], "properties": {"rendered": {"type": "array", "items": {"type": "string"}}}},
+      "example_input": {"records": [{"name": "a", "value": "1"}, {"name": "b", "value": "2"}]},
+      "expected": {"rendered": ["a=1", "b=2"]}
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "baselines": [
+    "none \u2014 coverage measurement, not a comparison"
+  ],
+  "controlled_variables": [
+    "opset_version 1.1.0",
+    "proposer racmaas:claude-haiku-4-5",
+    "verification_policy default",
+    "prompt_template v3"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
+  "experiment_id": "e10-opset-expressiveness",
+  "failure_thresholds": {},
+  "frozen_dataset": {
+    "n_cases": 15,
+    "path": "corpus.json",
+    "sha256": "96c414cb73aa175033faee8c1ab5e1d79b4428c3528e2cdf276dfb4943f90326"
+  },
+  "hypothesis": "Measured against a corpus of realistic data-transformation task classes, opset v1.1.0 admits a majority of per-record reshaping/cleanup tasks but fails on distinct, classifiable capability gaps (aggregation-by-key, dates, regex, stateful scans, number-to-string formatting, predicate composition in filters); the failure taxonomy ranks the opset v1.2/v2 design agenda.",
+  "runner": {
+    "command": "uv run python -m experiments.e10_expressiveness.run",
+    "entry": null
+  },
+  "status": "declared",
+  "success_thresholds": {
+    "coverage_measured": true,
+    "gap_taxonomy_reported": true,
+    "per_record_reshaping_class_mostly_expressible": true
+  }
+}
