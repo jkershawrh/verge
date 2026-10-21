@@ -271,6 +271,12 @@ class OllamaBackend:
 
         known_ops = set(list_ops())
         for step in steps:
+            if not isinstance(step, dict):
+                errors.append(
+                    f"step {step!r} is not an object; every step must be an "
+                    "object with step_id, op, inputs"
+                )
+                continue
             op = step.get("op")
             if op not in known_ops:
                 errors.append(

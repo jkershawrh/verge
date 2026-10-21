@@ -143,7 +143,43 @@ def test_backend_has_no_oracle():
     assert not callable(getattr(backend, "reference", None))
 
 
-def test_request_uses_json_format_and_zero_temperature():
+def test_string_steps_are_format_errors_not_crashes():
+    """Adversarial robustness: a proposal whose steps are STRINGS (or any
+    non-dict) is a retryable format error, never an AttributeError."""
+    from verge.backends import OllamaBackend
+
+    attempts = []
+
+    def post(url, payload, timeout):
+        attempts.append(payload)
+        if len(attempts) == 1:
+            return _ok_response('{"steps": ["s0", "s1"], '
+                                '"output_binding": {"x": {"ref": "$s1"}}}')(
+                url, payload, timeout)
+        return _ok_response(json.dumps(VALID_PROPOSAL))(url, payload, timeout)
+
+    backend = OllamaBackend("qwen2.5:7b", post=post)
+    trace = backend.solve(_task(), seed=0, now=NOW)
+    assert trace["cost"]["llm_calls"] == 2
+
+
+def test_malformed_step_fields_are_format_errors():
+    from verge.backends import OllamaBackend
+
+    attempts = []
+
+    def post(url, payload, timeout):
+        attempts.append(payload)
+        if len(attempts) == 1:
+            bad = {"steps": [{"step_id": "s0", "op": "map.get",
+                              "inputs": "not-a-dict"}],
+                   "output_binding": {"x": {"ref": "$s0"}}}
+            return _ok_response(json.dumps(bad))(url, payload, timeout)
+        return _ok_response(json.dumps(VALID_PROPOSAL))(url, payload, timeout)
+
+    backend = OllamaBackend("qwen2.5:7b", post=post)
+    trace = backend.solve(_task(), seed=0, now=NOW)
+    assert trace["cost"]["llm_calls"] == 2
     from verge.backends import OllamaBackend
 
     seen = {}

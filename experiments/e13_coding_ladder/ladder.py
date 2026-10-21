@@ -52,9 +52,15 @@ def _d1_ref(inp):
                                    for t in inp["tokens"]})}
 
 
-def _d1_case(rng):
+def _d1_case(rng, *, disambiguate=False):
     words = ["foo_bar", "BAZ", "qux", "Zip_Zap", "mixin", "UTIL"]
-    return {"tokens": [f" {rng.choice(words)} " for _ in range(rng.randint(1, 8))]}
+    n = rng.randint(1, 8)
+    tokens = [f" {rng.choice(words)} " for _ in range(n)]
+    if disambiguate or rng.random() < 0.5:
+        # Duplicate tokens must appear: the dedup requirement has to be
+        # visible in the example or the task underdetermines its semantics.
+        tokens.append(tokens[0])
+    return {"tokens": tokens}
 
 
 # ---------------------------------------------------------------- D2
@@ -74,14 +80,21 @@ def _d2_ref(inp):
                       if r.get("active", True)]}
 
 
-def _d2_case(rng):
+def _d2_case(rng, *, disambiguate=False):
     names = ["alpha", "beta", "gamma", "delta"]
-    return {"records": [
+    n = rng.randint(1, 6)
+    records = [
         {"name": f" {rng.choice(names)} ",
          "value": rng.randint(0, 9),
          "active": rng.random() < 0.7}
-        for _ in range(rng.randint(1, 6))
-    ]}
+        for _ in range(n)
+    ]
+    if disambiguate or rng.random() < 0.5:
+        # At least one INACTIVE record must appear: the active-filter
+        # requirement has to be visible in the example.
+        records.append({"name": f" {rng.choice(names)} ",
+                        "value": 0, "active": False})
+    return {"records": records}
 
 
 # ---------------------------------------------------------------- D3
@@ -103,7 +116,10 @@ def _d3_ref(inp):
     ]}
 
 
-def _d3_case(rng):
+def _d3_case(rng, *, disambiguate=False):
+    if disambiguate:
+        # All three bands must be visible in the example.
+        return {"scores": [95, 65, 30]}
     return {"scores": [rng.randint(0, 100)
                        for _ in range(rng.randint(1, 8))]}
 
@@ -136,7 +152,18 @@ def _d4_ref(inp):
     return {"tree": _rename_names(inp["tree"], inp["old"], inp["new"])}
 
 
-def _d4_case(rng):
+def _d4_case(rng, *, disambiguate=False):
+    if disambiguate:
+        # Nested tree with the target name at multiple depths, visible.
+        return {"tree": {"type": "call", "name": "old",
+                         "args": [
+                             {"type": "call", "name": "old",
+                              "args": [{"type": "lit", "name": "old",
+                                        "value": 1}]},
+                             {"type": "lit", "name": "keep", "value": 2},
+                         ]},
+                "old": "old", "new": "renamed"}
+
     def node(depth):
         if depth == 0 or rng.random() < 0.3:
             return {"type": "lit", "name": "old", "value": rng.randint(0, 9)}
@@ -161,7 +188,11 @@ def _d5_ref(inp):
     return {"code": f"def {iface['name']}({params}):\n    pass\n"}
 
 
-def _d5_case(rng):
+def _d5_case(rng, *, disambiguate=False):
+    if disambiguate:
+        # Two params and a multi-char name: the render template must be
+        # inferable from the example.
+        return {"interface": {"name": "combine", "params": ["a", "b"]}}
     names = ["add", "mul", "combine", "transform"]
     params = ["a", "b", "c", "x", "y"]
     k = rng.randint(0, 3)
@@ -185,12 +216,18 @@ for name, desc, sf, ref, gen in [
 
 
 def ladder_tasks(tasks_per_level: int = 4) -> list[dict]:
-    """Deterministic task specs: level, schemas, example, hidden reference."""
+    """Deterministic task specs: level, schemas, example, hidden reference.
+
+    The FIRST instance of each level uses a disambiguating example (the
+    example must exhibit every discriminating feature of the reference
+    semantics — duplicates, inactive records, all threshold bands, nested
+    renames, multi-param interfaces — or the task underdetermines its own
+    semantics and 'wrong' proposals are actually ambiguity artifacts)."""
     tasks = []
     for name, spec in _LEVELS.items():
         rng = random.Random(f"e13|{name}")
         input_schema, output_schema = spec["schema_factory"]()
-        example = spec["case_gen"](rng)
+        example = spec["case_gen"](rng, disambiguate=True)
         tasks.append({
             "task_id": f"e13-{name}",
             "task_type": f"code.ladder.{name.lower()}",
