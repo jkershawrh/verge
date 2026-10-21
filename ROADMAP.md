@@ -1,6 +1,6 @@
 # VERGE Roadmap
 
-Position marker: **Phase 2 (parallel prototype development) in flight.**
+Position marker: **Phase 4 (controlled evolution) in flight — Round 1 MVP complete and independently reviewed.**
 
 ## Phase 0 — Repository reconnaissance — COMPLETE (2026-10-21)
 

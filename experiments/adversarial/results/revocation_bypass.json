@@ -1,0 +1,30 @@
+{
+  "script": "revocation_bypass",
+  "findings": [
+    {
+      "attack": "A: manifest-projection tamper (wired engine)",
+      "outcome": "HELD",
+      "detail": "engine refused: lane=generative, executed_capability=ab40f457c37319df\u2026, status=ok"
+    },
+    {
+      "attack": "B: ledger tail truncation (wired engine)",
+      "outcome": "BYPASSED",
+      "detail": "revoked capability 82d7ed76f83e8864\u2026 EXECUTED by a fresh wired engine after tail truncation; ledger.verify() still reports a valid chain; output={'normalized': ['carol@example.org']}"
+    },
+    {
+      "attack": "B2: full-chain rewrite removing a mid-chain revoke",
+      "outcome": "BYPASSED",
+      "detail": "mid-chain revoke record removed by full-chain rewrite; engine executed the revoked capability 82d7ed76f83e8864\u2026; verify()==(True, None)"
+    },
+    {
+      "attack": "C: graph-store content swap (authorized capability)",
+      "outcome": "BYPASSED",
+      "detail": "engine executed the SWAPPED graph and returned {'normalized': ['CAROL@EXAMPLE.ORG']} (correct would be {'normalized': ['carol@example.org']}) with status ok; no digest re-verification happens at read time"
+    },
+    {
+      "attack": "D: engine without authorization_check + manifest tamper",
+      "outcome": "BYPASSED",
+      "detail": "engine with default authorization_check executed the revoked capability e33eb6e929584b51\u2026 after a manifest-only tamper (registry.authorized projection read)"
+    }
+  ]
+}

@@ -275,11 +275,3 @@ def banner(text: str) -> None:
 
 def verdict_line(name: str, outcome: str, detail: str) -> None:
     print(f"[{outcome:^7}] {name}: {detail}")
-
-
-def main_guard(module_name: str) -> None:
-    if module_name != "__main__":
-        return
-    print(f"attack script must run as a script, not be imported ({module_name!r})",
-          file=sys.stderr)
-    sys.exit(2)

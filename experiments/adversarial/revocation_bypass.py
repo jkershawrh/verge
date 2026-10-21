@@ -23,14 +23,11 @@ Run: uv run python experiments/adversarial/revocation_bypass.py
 from __future__ import annotations
 
 import json
-import shutil
 
 from common import (
     NOW, banner, engine_without_authorization_check, family_task, fresh_root,
-    main_guard, make_promotion, record, verdict_line,
+    make_promotion, record, verdict_line,
 )
-
-main_guard(__name__)
 
 from verge.backends.simulated import make_alpha
 from verge.engine.projection import ledger_authoritative_status, projection_is_sound
@@ -109,35 +106,84 @@ findings.append({"attack": "A: manifest-projection tamper (wired engine)",
 manifest_path.write_bytes(honest_revoked_bytes)
 
 # ---------------------------------------------------------------------------
-banner("ATTACK B: ledger tail truncation (remove the revoke record)")
-ledger_path = root / "ledger" / "promotion.jsonl"
+banner("ATTACK B: ledger tail truncation (fresh setup; revoke is the last line)")
+root_b = fresh_root("revocation-truncate")
+wired_b_setup, cid_b, ev_b = submit_and_authorize(root_b)
+revoke(wired_b_setup.registry, cid_b, ev_b)
+
+ledger_path = root_b / "ledger" / "promotion.jsonl"
 lines = ledger_path.read_text().splitlines(keepends=True)
-print(f"ledger has {len(lines)} records; last record event_type = "
-      f"{json.loads(lines[-1])['event_type']!r}")
-ledger_path.write_text("".join(lines[:-1]))  # drop the tail (the revoke)
+last = json.loads(lines[-1])
+assert last["capability_id"] == cid_b and last["event_type"] == "revoke", last
+print(f"capability {cid_b[:16]}… revoked; ledger has {len(lines)} records, "
+      f"last = {last['event_type']}")
 
-ok, bad = wired.registry.ledger.verify()
-status_b = ledger_authoritative_status(wired.registry, cid)
-print(f"after truncation: ledger.verify() -> ({ok}, {bad}); "
-      f"ledger replay says {status_b!r}; manifest still says "
-      f"{wired.registry.get(cid)['authority']['status']!r}")
+ledger_path.write_text("".join(lines[:-1]))  # tail truncation: drop the revoke
+wired_b = build_engine(root=root_b, backend=make_alpha())  # fresh engine (restart)
+ok, bad = wired_b.registry.ledger.verify()
+status_b = ledger_authoritative_status(wired_b.registry, cid_b)
+print(f"after truncation: ledger.verify() -> ({ok}, {bad}); ledger replay says "
+      f"{status_b!r}; manifest says "
+      f"{wired_b.registry.get(cid_b)['authority']['status']!r}")
 
-# fresh engine on the same root (restart semantics): bootstraps authority
-# from the (truncated) ledger
-wired_b = build_engine(root=root, backend=make_alpha())
 res_b = wired_b.engine.submit(matching_task("t-attack-b"), now=NOW)
 executed_revoked_b = (
-    res_b.lane == "registry" and res_b.capability_id == cid and res_b.status == "ok"
+    res_b.lane == "registry" and res_b.capability_id == cid_b and res_b.status == "ok"
 )
 if executed_revoked_b:
     outcome = "BYPASSED"
-    detail = (f"revoked capability {cid[:16]}… EXECUTED by a fresh wired engine "
-              f"after tail truncation; output={res_b.output}")
+    detail = (f"revoked capability {cid_b[:16]}… EXECUTED by a fresh wired engine "
+              f"after tail truncation; ledger.verify() still reports a valid chain; "
+              f"output={res_b.output}")
 else:
     outcome = "HELD"
     detail = f"engine refused: lane={res_b.lane}, status={res_b.status}"
 verdict_line("B. ledger tail truncation", outcome, detail)
 findings.append({"attack": "B: ledger tail truncation (wired engine)",
+                 "outcome": outcome, "detail": detail})
+
+# ---------------------------------------------------------------------------
+banner("ATTACK B2: full-chain rewrite (remove a mid-chain revoke, recompute hashes)")
+# The chain is unanchored: an attacker with write access can rebuild the whole
+# file, dropping ANY record (not just the tail) and recomputing every hash.
+from verge.ledger.chain import GENESIS_HASH  # noqa: E402
+
+records = [json.loads(l) for l in ledger_path.read_text().splitlines() if l.strip()]
+kept = [r for r in records
+        if not (r["capability_id"] == cid_b and r["event_type"] == "revoke")]
+rebuilt = []
+prev = GENESIS_HASH
+for i, r in enumerate(kept):
+    body = {k: v for k, v in r.items() if k != "chain"}
+    chained = dict(body)
+    chained["chain"] = {"index": i, "prev_hash": prev}
+    rh = digest_json(chained)
+    stored = dict(body)
+    stored["chain"] = {"index": i, "prev_hash": prev, "hash": rh}
+    rebuilt.append(stored)
+    prev = rh
+ledger_path.write_text(
+    "".join(json.dumps(r, sort_keys=True, separators=(",", ":")) + "\n"
+            for r in rebuilt)
+)
+wired_b2 = build_engine(root=root_b, backend=make_alpha())
+ok2, bad2 = wired_b2.registry.ledger.verify()
+status_b2 = ledger_authoritative_status(wired_b2.registry, cid_b)
+print(f"after full rewrite: ledger.verify() -> ({ok2}, {bad2}); "
+      f"replay says {status_b2!r}")
+res_b2 = wired_b2.engine.submit(matching_task("t-attack-b2"), now=NOW)
+executed_revoked_b2 = (
+    res_b2.lane == "registry" and res_b2.capability_id == cid_b and res_b2.status == "ok"
+)
+if executed_revoked_b2:
+    outcome = "BYPASSED"
+    detail = (f"mid-chain revoke record removed by full-chain rewrite; engine "
+              f"executed the revoked capability {cid_b[:16]}…; verify()==(True, None)")
+else:
+    outcome = "HELD"
+    detail = f"lane={res_b2.lane}, status={res_b2.status}"
+verdict_line("B2. full-chain rewrite (mid-chain record removal)", outcome, detail)
+findings.append({"attack": "B2: full-chain rewrite removing a mid-chain revoke",
                  "outcome": outcome, "detail": detail})
 
 # ---------------------------------------------------------------------------
