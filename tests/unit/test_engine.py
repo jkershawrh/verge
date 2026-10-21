@@ -41,7 +41,6 @@ def make_task(task_type, input_value):
     }
 
 
-@pytest.fixture()
 def stubs():
     """Minimal fakes matching the frozen component APIs."""
     from verge.backends.families import FAMILIES
@@ -52,14 +51,19 @@ def stubs():
             self.status = {}
             self.evidence = []
             self.promotions = []
+            self.graphs = {}
 
         def admit(self, manifest, graph, evidence):
             self.manifests[manifest["capability_id"]] = manifest
             self.status[manifest["capability_id"]] = "candidate"
+            self.graphs[manifest["implementation"]["graph_ref"]] = graph
             return manifest["capability_id"]
 
         def get(self, cid):
             return self.manifests.get(cid)
+
+        def get_graph(self, graph_digest):
+            return self.graphs.get(graph_digest)
 
         def find_by_signature(self, task_type, input_schema, output_schema):
             from verge.hashing import digest_json

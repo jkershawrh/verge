@@ -180,8 +180,10 @@ def test_verify_detects_tampered_hash_field(tmp_path):
     ledger.append(_record("second"))
 
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    forged = "f" + stored["chain"]["hash"][1:]
-    lines[0] = lines[0].replace(stored["chain"]["hash"], forged)
+    original_hash = stored["chain"]["hash"]
+    forged = ("0" if original_hash[0] != "0" else "1") + original_hash[1:]
+    assert forged != original_hash
+    lines[0] = lines[0].replace(original_hash, forged)
     path.write_text("".join(lines), encoding="utf-8")
 
     assert ledger.verify() == (False, 0)

@@ -1,0 +1,383 @@
+"""The vertical-slice engine: L1→L9 orchestration.
+
+All components are INJECTED (dependency injection): registry, backend,
+compiler, validator, executor, verification functions. The engine owns only
+the orchestration logic — the routing decision, the verification-before-
+admission discipline, the qualification/authorization flow, cost accounting,
+and negative-evidence retention.
+
+Flow (ARCHITECTURE.md vertical slice):
+1. Contract-validate the task (invalid → rejected, no LLM).
+2. Classify via the cascade lane against authorized families.
+3. Registry lane: exact signature match + authorized → execute (zero LLM).
+4. Generative lane: solve → compile → verify (static+property+differential)
+   → gates → admit candidate → qualify → authorize → execute the new
+   capability for the originating task.
+   Verification failure → negative evidence retained, nothing admitted.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from verge.cascade import classify_task
+from verge.contracts import ContractViolation, validate
+from verge.hashing import digest_json
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+@dataclass
+class EngineResult:
+    status: str  # "ok" | "error" | "rejected"
+    output: Any = None
+    lane: str | None = None
+    capability_id: str | None = None
+    created_capability: bool = False
+    llm_calls: int = 0
+    evidence_ids: list[str] = field(default_factory=list)
+    error: str | None = None
+
+
+class VergeEngine:
+    def __init__(
+        self,
+        *,
+        registry,
+        backend,
+        compile_trace: Callable,
+        graph_validator: Callable,
+        graph_digest: Callable,
+        executor: Callable,
+        run_static: Callable,
+        run_property: Callable,
+        run_differential: Callable,
+        evaluate_gates: Callable,
+        cost_ledger=None,
+        execution_log: Path | None = None,
+        policy_id: str = "policy:default@1",
+        principal: str | None = None,
+        verify_n_cases: int = 50,
+    ):
+        from verge.economics import CostLedger
+
+        self._registry = registry
+        self._backend = backend
+        self._compile_trace = compile_trace
+        self._graph_validator = graph_validator
+        self._graph_digest = graph_digest
+        self._executor = executor
+        self._run_static = run_static
+        self._run_property = run_property
+        self._run_differential = run_differential
+        self._evaluate_gates = evaluate_gates
+        self.cost_ledger = cost_ledger or CostLedger()
+        self._execution_log = execution_log
+        self._policy_id = policy_id
+        self._principal = principal or policy_id
+        self._verify_n = verify_n_cases
+        self._authorized_families: set[str] = set()
+
+    # ------------------------------------------------------------------
+    def submit(self, task: dict, *, now: str | None = None, seed: int = 0) -> EngineResult:
+        now = now or _now_iso()
+        try:
+            validate(task, "verge.task")
+        except ContractViolation as exc:
+            return EngineResult(status="rejected", error=str(exc))
+        task_id = task["task_id"]
+
+        # L2: classify against families we can already execute.
+        t0 = time.monotonic()
+        classification = classify_task(
+            task, known_task_types=self._authorized_families
+        )
+        self._cost(task_id, "classify", time.monotonic() - t0)
+
+        if classification.lane == "registry":
+            result = self._try_registry(task, task_id, now)
+            if result is not None:
+                return result
+
+        return self._generate(task, task_id, now, seed)
+
+    # ------------------------------------------------------------------
+    def _try_registry(self, task: dict, task_id: str, now: str) -> EngineResult | None:
+        t0 = time.monotonic()
+        matches = self._registry.find_by_signature(
+            task["task_type"], task["input_schema"], task["output_schema"]
+        )
+        authorized = sorted(
+            (m for m in matches if self._registry.authorized(m["capability_id"])),
+            key=lambda m: m["capability_id"],
+        )
+        self._cost(task_id, "lookup", time.monotonic() - t0)
+        if not authorized:
+            return None  # signature miss (or nothing authorized) → generative
+
+        capability = authorized[0]
+        return self._execute_capability(capability, task, task_id, now, lane="registry")
+
+    def _execute_capability(
+        self, capability: dict, task: dict, task_id: str, now: str, *, lane: str
+    ) -> EngineResult:
+        graph = self._registry.get_graph(capability["implementation"]["graph_ref"])
+        if graph is None:
+            return EngineResult(
+                status="error",
+                lane=lane,
+                capability_id=capability["capability_id"],
+                error="graph not found in registry store",
+            )
+        t0 = time.monotonic()
+        outcome = self._executor(graph, task["input"])
+        duration_ms = (time.monotonic() - t0) * 1000.0
+        self._cost(
+            task_id, "execute", duration_ms / 1000.0,
+            status=outcome.status,
+        )
+        self._log_execution(capability, task, outcome, duration_ms, now)
+        if outcome.status != "ok":
+            return EngineResult(
+                status="error", lane=lane,
+                capability_id=capability["capability_id"],
+                error=outcome.error or "execution failed",
+            )
+        # Output contract check — a verified capability must still satisfy
+        # the task's declared output schema (drift defense).
+        errors = _schema_errors(outcome.output, task["output_schema"])
+        if errors:
+            return EngineResult(
+                status="error", lane=lane,
+                capability_id=capability["capability_id"],
+                error=f"output schema violation: {errors[0]}",
+            )
+        return EngineResult(
+            status="ok", output=outcome.output, lane=lane,
+            capability_id=capability["capability_id"],
+        )
+
+    # ------------------------------------------------------------------
+    def _generate(self, task: dict, task_id: str, now: str, seed: int) -> EngineResult:
+        # L4: backend proposes a solution (the only LLM call).
+        t0 = time.monotonic()
+        try:
+            trace = self._backend.solve(task, seed=seed, now=now)
+        except NotImplementedError as exc:
+            return EngineResult(status="error", lane="generative", error=str(exc))
+        solve_s = time.monotonic() - t0
+        self._cost(
+            task_id, "llm_solve", solve_s,
+            llm_calls=trace["cost"]["llm_calls"],
+            llm_tokens_in=trace["cost"]["llm_tokens_in"],
+            llm_tokens_out=trace["cost"]["llm_tokens_out"],
+        )
+
+        # L5: compile the trace into a canonical graph.
+        t0 = time.monotonic()
+        try:
+            graph = self._compile_trace(trace)
+        except ValueError as exc:
+            return EngineResult(
+                status="error", lane="generative", llm_calls=1,
+                error=f"compile failed: {exc}",
+            )
+        graph_dig = self._graph_digest(graph)
+        self._cost(task_id, "compile", time.monotonic() - t0)
+
+        # L6: verification (static + property + differential).
+        t0 = time.monotonic()
+        static_ev = self._run_static(graph=graph, graph_validator=self._graph_validator)
+        property_ev = self._run_property(
+            graph=graph, task=task, executor=self._executor,
+            n_generated=self._verify_n, seed=seed,
+        )
+        oracle = lambda inp: self._backend.reference(task["task_type"], inp)  # noqa: E731
+        differential_ev = self._run_differential(
+            graph=graph, reference=oracle, task=task,
+            executor=self._executor, n_cases=self._verify_n, seed=seed,
+        )
+        evidences = [static_ev, property_ev, differential_ev]
+        gates = self._evaluate_gates(evidences)
+        self._cost(task_id, "verify", time.monotonic() - t0)
+
+        if not gates["ok"]:
+            # Negative evidence is retained; nothing is admitted.
+            for ev in evidences:
+                self._registry.record_evidence(ev)
+            reasons = "; ".join(
+                f"{u['gate']}: {u['reason']}" for u in gates["unsatisfied"]
+            )
+            return EngineResult(
+                status="error", lane="generative", llm_calls=1,
+                evidence_ids=[e["evidence_id"] for e in evidences],
+                error=f"verification gates failed: {reasons}",
+            )
+
+        # L3/L7/L9: admit → qualify → authorize.
+        manifest = self._build_manifest(task, trace, graph, graph_dig, evidences, now)
+        capability_id = self._registry.admit(manifest, graph, evidences)
+        evidence_ids = [e["evidence_id"] for e in evidences]
+
+        qualify = self._promotion(
+            capability_id, "qualify", "candidate", "qualified",
+            evidence_ids, gates["satisfied"],
+            "All default-policy verification gates satisfied.", now,
+        )
+        self._registry.update_authority(qualify)
+        authorize = self._promotion(
+            capability_id, "authorize", "qualified", "authorized",
+            evidence_ids, gates["satisfied"],
+            "Policy-automatic authorization after passing gates.", now,
+        )
+        self._registry.update_authority(authorize)
+        self._authorized_families.add(task["task_type"])
+
+        # The originating task completes via the capability it just created.
+        capability = self._registry.get(capability_id)
+        result = self._execute_capability(
+            capability, task, task_id, now, lane="generative"
+        )
+        result.llm_calls = 1
+        result.created_capability = True
+        result.evidence_ids = evidence_ids
+        return result
+
+    # ------------------------------------------------------------------
+    def _build_manifest(
+        self, task: dict, trace: dict, graph: dict, graph_dig: str,
+        evidences: list[dict], now: str,
+    ) -> dict:
+        body = {
+            "version": 1,
+            "name": f"compiled:{task['task_type']}",
+            "task_signature": {
+                "task_type": task["task_type"],
+                "input_schema_digest": digest_json(task["input_schema"]),
+                "output_schema_digest": digest_json(task["output_schema"]),
+            },
+            "input_schema": task["input_schema"],
+            "output_schema": task["output_schema"],
+            "semantics": {
+                "description": (
+                    f"Compiled from {trace['model']['identity']} trace for "
+                    f"{task['task_type']}."
+                ),
+                "preconditions": [
+                    f"input satisfies the input schema of {task['task_type']}"
+                ],
+                "postconditions": [
+                    p["description"] for p in task["acceptance"]["properties"]
+                ]
+                or ["output satisfies the declared output schema"],
+            },
+            "dependencies": [],
+            "permissions": {
+                "side_effects": "none", "network": False, "filesystem": False,
+            },
+            "implementation": {
+                "kind": "graph",
+                "graph_ref": graph_dig,
+                "opset_version": graph["opset_version"],
+                "implementation_digest": graph_dig,
+            },
+            "verification": [
+                {
+                    "evidence_id": e["evidence_id"],
+                    "kind": e["kind"],
+                    "verdict": e["verdict"],
+                    "recorded_at": e["created_at"],
+                }
+                for e in evidences
+            ],
+            "performance_profile": None,
+            "authority": {"status": "candidate", "promotion_events": []},
+            "provenance": {
+                "created_by": trace["model"]["identity"],
+                "created_at": now,
+                "trace_ref": trace["trace_id"],
+                "experiment_id": None,
+            },
+        }
+        return {"capability_id": digest_json(body), **body}
+
+    def _promotion(
+        self, capability_id: str, event_type: str, from_status: str,
+        to_status: str, evidence_ids: list[str], satisfied_gates: list[str],
+        reason: str, now: str,
+    ) -> dict:
+        body = {
+            "capability_id": capability_id,
+            "event_type": event_type,
+            "from_status": from_status,
+            "to_status": to_status,
+            "evidence": {
+                "evidence_ids": evidence_ids,
+                "policy_id": self._policy_id,
+                "satisfied_gates": satisfied_gates,
+            },
+            "reason": reason,
+            "authority": {
+                "principal": self._principal,
+                "method": "policy-automatic",
+            },
+            "recorded_at": now,
+        }
+        return {"record_id": digest_json(body), **body}
+
+    def _log_execution(
+        self, capability: dict, task: dict, outcome, duration_ms: float, now: str
+    ) -> None:
+        if self._execution_log is None:
+            return
+        body = {
+            "capability_id": capability["capability_id"],
+            "graph_ref": capability["implementation"]["graph_ref"],
+            "task_digest": digest_json(task),
+            "input_digest": digest_json(task["input"]),
+            "output_digest": (
+                digest_json(outcome.output) if outcome.status == "ok" else None
+            ),
+            "status": outcome.status,
+            "error": getattr(outcome, "error", None),
+            "duration_ms": duration_ms,
+            "cost": {
+                "llm_calls": 0,
+                "llm_tokens_in": 0,
+                "llm_tokens_out": 0,
+                "cpu_ms": duration_ms,
+            },
+            "runtime": {
+                "backend": "injected-executor",
+                "opset_version": capability["implementation"]["opset_version"],
+                "limits": {},
+            },
+            "executed_at": now,
+        }
+        record = {"execution_id": digest_json(body), **body}
+        try:
+            validate(record, "verge.execution-record")
+        except ContractViolation:
+            return  # never let telemetry break execution
+        with open(self._execution_log, "a") as fh:
+            fh.write(json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
+
+    def _cost(self, task_id: str, component: str, duration_s: float, **kw) -> None:
+        self.cost_ledger.record(task_id, component, duration_ms=duration_s * 1000.0, **kw)
+
+
+def _schema_errors(instance: Any, schema: dict) -> list[str]:
+    from jsonschema import Draft202012Validator
+
+    errors = sorted(
+        Draft202012Validator(schema).iter_errors(instance),
+        key=lambda e: list(map(str, e.absolute_path)),
+    )
+    return [e.message for e in errors]

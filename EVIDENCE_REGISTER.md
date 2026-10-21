@@ -19,8 +19,10 @@ Statuses are never averaged into a production claim.
 | 8 | Opset + sandboxed runtime (`verge.runtime`) | AMBER | — | Agent E in flight |
 | 9 | Registry + hash-chain ledger (`verge.registry`, `verge.ledger`) | AMBER | — | Agent F in flight |
 | 10 | Verification engine (`verge.verification`) | AMBER | — | Agent D in flight |
-| 11 | L2 cascade adapter | AMBER | — | principal, pending |
-| 12 | Simulated backends + engine vertical slice | AMBER | — | principal, pending |
+| 11 | L2 cascade adapter: task⇄signal mapping, domain agent, registry/generative lanes, real pipeline @3efd16e ≡ compat lane | GREEN | 10 unit tests; golden task only | `tests/unit/test_cascade_adapter.py`; commit `3109788` |
+| 12 | Simulated backends (alpha/beta, 5 families, honest cost model) + cost ledger | GREEN | unit scope; mechanism not model-independence | `tests/unit/test_backends.py`, `tests/unit/test_economics.py`; commit `0252d7a` |
+| 12b | Engine orchestration (routing, verify-before-admit, qualify→authorize, negative-evidence retention, cost phases) | GREEN | unit scope with STUB components — not yet the integrated slice | `tests/unit/test_engine.py` (10 tests, red→green) |
+| 12c | EDD datasets frozen before any candidate measurement | GREEN | e1:50, e2:40, e5:60+30 held-out, e8:50 cases; digests in manifests | `experiments/*/dataset.jsonl`, `experiments/*/manifest.json` |
 | 13 | Any E1–E8 experiment result | AMBER | — | none run yet |
 | 14 | Five-part quality matrix passes (all five suites GREEN) | AMBER | — | BDD/EDD/CBT suites not yet populated |
 
