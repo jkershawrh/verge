@@ -15,10 +15,10 @@ Statuses are never averaged into a production claim.
 | 4 | Contract validation rejects every golden invalid example and accepts every golden valid example | GREEN | golden example set only — not a claim about arbitrary inputs | `tests/contracts/test_contracts.py::TestGoldenExamples` (16 tests) |
 | 5 | Red-first TDD was followed for the foundation layer | GREEN | this session's runs | first red run: 28 failed / 4 passed (recorded in session); final green: 32 passed; commit `16b2c18` |
 | 6 | Integration inventory for 13 ecosystem repositories is source-verified | GREEN | recon reports, 2026-10-21 | `INTEGRATION_MATRIX.md` (provenance pins, reuse classes, gaps) |
-| 7 | IR/canonicalization/compiler module (`verge.ir`, `verge.compiler`) | AMBER | — | Agent C in flight |
-| 8 | Opset + sandboxed runtime (`verge.runtime`) | AMBER | — | Agent E in flight |
-| 9 | Registry + hash-chain ledger (`verge.registry`, `verge.ledger`) | AMBER | — | Agent F in flight |
-| 10 | Verification engine (`verge.verification`) | AMBER | — | Agent D in flight |
+| 7 | IR/canonicalization/trace→graph compiler (`verge.ir`, `verge.compiler`) | GREEN | unit scope; canonicalization sound-but-incomplete for structural twins (locked-in negative evidence) | `tests/unit/test_ir.py` (47), `test_ir_canonical.py` (21), `test_compiler.py` (17) — 85 tests red→green; commits `2acdb86`, `4ae5184`; independently re-run by principal and reviewer |
+| 8 | Opset v1.0.0 (52 pure ops) + sandboxed runtime (`verge.runtime`) | GREEN | unit scope; determinism excludes duration_ms by design; intermediate node outputs not size-guarded (documented) | `tests/unit/test_opset.py` (253), `test_runtime.py` (62) — red→green; commit `4ae5184`; reviewer verified closure by source inspection + live injection probe |
+| 9 | Registry + hash-chain ledger (`verge.registry`, `verge.ledger`) | GREEN | unit scope; chain is unanchored (tail-forgery limitation documented) | `tests/unit/test_registry.py` (157), `test_ledger.py` (18) — red→green; commit `cdc8259`; independently re-run by principal and reviewer |
+| 10 | Verification engine (`verge.verification`) | GREEN | unit scope; empirical tier only — property/differential passes are finite-sample confidence, never proof | `tests/unit/test_verification.py` (49), `test_verification_generators.py` (12) — red→green; commit `4ae5184` |
 | 11 | L2 cascade adapter: task⇄signal mapping, domain agent, registry/generative lanes, real pipeline @3efd16e ≡ compat lane | GREEN | 10 unit tests; golden task only | `tests/unit/test_cascade_adapter.py`; commit `3109788` |
 | 12 | Simulated backends (alpha/beta, 5 families, honest cost model) + cost ledger | GREEN | unit scope; mechanism not model-independence | `tests/unit/test_backends.py`, `tests/unit/test_economics.py`; commit `0252d7a` |
 | 12b | Engine orchestration (routing, verify-before-admit, qualify→authorize, negative-evidence retention, cost phases) | GREEN | unit scope with STUB components — not yet the integrated slice | `tests/unit/test_engine.py` (10 tests, red→green) |
@@ -32,14 +32,15 @@ Statuses are never averaged into a production claim.
 | 18 | E5: cumulative learning vs baselines | GREEN | 60 frozen + 30 held-out cases | `experiments/e5_cumulative/results/run-1/result.json` — verge 5 LLM calls vs always-llm/no-memory 90; held-out 100% all arms (threshold: ≥ baselines) |
 | 19 | E6: total cost per verified task | GREEN | prototype-scale ms, tokens unpriced | `experiments/e6_economics/results/run-1/result.json` — 1.84ms/verified-task; break-even 58.9 tasks/family on local ms (artifact of free simulated LLM; token avoidance 85 calls is the transferable figure) |
 | 20 | E8: cross-backend transfer | GREEN | simulated; 50 frozen cases | `experiments/e8_transfer/results/run-1/result.json` — 100% transfer correctness, 0 re-reasoning calls |
-| 21 | Independent review + adversarial validation | AMBER | — | reviewer + adversarial agents in flight |
-| 14 | Five-part quality matrix passes (all five suites GREEN) | GREEN | this machine/commit | `rubric/score.py`: TDD 692, BDD 8, EDD 3, CDD 23, CBT 9 — 0 failed |
+| 21 | Independent review (cold reviewer) | GREEN | commit `9154610` audit | reviewer reproduced quality gate + E2/E7 (+E1/E5/E6/E8) exactly; verdict SHIP-WITH-CAVEATS; W-2/W-5 remediated in commits following `cfb299f`; report retained in session evidence |
+| 22 | Adversarial validation | AMBER | — | adversarial agent in flight; report will land at `experiments/adversarial/REPORT.md` |
 
 ## Standing honesty notes
 
-- Claims 2–5 concern the foundation layer only. Nothing here yet establishes
-  any part of H0.
-- Simulated backends (when they exist) demonstrate mechanism, not
-  model-independence (see RESEARCH_HYPOTHESES.md constraints).
-- Test-passing ≠ formal correctness; verification evidence will always carry
+- H0-mvp is supported **within its declared scope only**: simulated
+  backends, synthetic data-transform families, single machine. It is NOT
+  established for real models or broader domains (Phase 5).
+- Simulated backends demonstrate mechanism, not model-independence (see
+  RESEARCH_HYPOTHESES.md constraints).
+- Test-passing ≠ formal correctness; verification evidence always carries
   explicit claim scopes.

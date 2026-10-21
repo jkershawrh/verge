@@ -81,6 +81,30 @@ independent testability, independent replaceability, and no import-order
 coupling while modules are built concurrently. The engine layer wires the
 real implementations.
 
+## D-011 — 2026-10-21 — Revoked-content reactivation policy (reviewer W-2)
+
+When identical capability content is re-derived after revocation and fresh
+verification passes, the engine issues a ledger-recorded `reactivate`
+transition (revoked → candidate → qualify → authorize) rather than refusing
+re-admission. Rationale: revocation's purpose — stopping execution of an
+untrusted/stale artifact — is honored because execution halts until fresh
+static+property+differential verification passes; the full cycle is
+audit-visible in the promotion ledger. KNOWN LIMIT (risk R-13): the
+revocation reason does not influence the re-authorization decision, and no
+permanent-revocation (content-hash blacklist) exists yet. Phase 4 adds a
+revocation class (advisory | permanent) and a blacklist gate in admit/
+reactivate. This decision was made at implementation time and is now
+explicitly governance-documented per the independent reviewer's finding.
+
+## D-012 — 2026-10-21 — Independent review verdict adopted
+
+Cold reviewer (commit `9154610`): SHIP-WITH-CAVEATS. Quality gate and all
+six experiments reproduced exactly; invariants verified live; honesty
+posture assessed as exemplary. Caveats W-2 (reactivation governance) and
+W-5 (evidence-register staleness) remediated same day (R-13 added, register
+rows 7–10 updated to GREEN with evidence, duplicate row removed); W-3
+(opset expressiveness) risk-registered as R-14.
+
 ## D-010 — 2026-10-21 — Ledger is source of truth; manifests are projections
 
 Authority state lives in the append-only promotion ledger; capability
