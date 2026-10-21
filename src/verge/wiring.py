@@ -81,6 +81,7 @@ def build_engine(
     execution_log: Path | None = None,
     policy_id: str = "policy:default@1",
     verify_n_cases: int = 50,
+    selection_policy: Any | None = None,
 ) -> WiredEngine:
     from verge.backends import make_alpha
     from verge.compiler import compile_trace
@@ -153,5 +154,6 @@ def build_engine(
         policy_id=policy_id,
         verify_n_cases=verify_n_cases,
         authorization_check=authorization_check,
+        selection_policy=selection_policy,
     )
     return WiredEngine(engine=engine, registry=registry, root=root)
