@@ -22,7 +22,7 @@
     "command": "uv run python -m experiments.e7_revocation.run",
     "entry": null
   },
-  "status": "running",
+  "status": "complete",
   "success_thresholds": {
     "all_scenarios_pass": 1.0
   }
