@@ -1,0 +1,32 @@
+{
+  "script": "sandbox_resources",
+  "findings": [
+    {
+      "attack": "J: nested higher-order ops vs evaluation budget",
+      "outcome": "HELD",
+      "detail": "depth 8 (9,841 applications) completes ok; depth 9 (29,524 applications) stopped at 10000 with a clean budget error \u2014 the guard threads through every nesting level"
+    },
+    {
+      "attack": "K: unbounded intermediate memory (512 MiB demo)",
+      "outcome": "PARTIAL",
+      "detail": "no memory limit exists: 14 op applications allocated ~676 MiB (512 MiB single intermediate) in 0.22s while the 1 MiB output guard saw only a 9-byte integer; termination stayed clean (ok), so this is resource exhaustion, not escape",
+      "peak_rss_delta_mib": 676.1,
+      "elapsed_s": 0.22
+    },
+    {
+      "attack": "L: arbitrary-precision int blowup / mid-op timeout gap",
+      "outcome": "PARTIAL",
+      "detail": "multi-op chain is stopped between applications (status=timeout) and ints bypass the float finiteness check, but ~2 MiB intermediates were reached first; more importantly a SINGLE op on large operands runs unbounded: CHILD elapsed_in_execute=8.56s status=error error=output serialization failed: ValueError: Exceeds the limit ( [CHILD elapsed_in_execute=8.56s status=error error=output serialization failed: ValueError: Exceeds the limit (]"
+    },
+    {
+      "attack": "M: node budget and pathological literals",
+      "outcome": "HELD",
+      "detail": "node budget enforced at 10000; deep literal rejected cleanly (unexpected runtime failure: RecursionError: maximu\u2026)"
+    },
+    {
+      "attack": "N: impurity probes (exec/file/network smuggling)",
+      "outcome": "HELD",
+      "detail": "no op or config path reaches outside the closed pure registry: os.system/eval op names rejected as unknown ops; smuggled config keys are inert data (identity returned 1, nothing executed)"
+    }
+  ]
+}

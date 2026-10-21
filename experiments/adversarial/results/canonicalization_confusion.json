@@ -1,0 +1,57 @@
+{
+  "script": "canonicalization_confusion",
+  "findings": [
+    {
+      "attack": "canonicalization soundness (same digest, diff behavior)",
+      "outcome": "HELD",
+      "detail": "no same-digest pair exhibited different behavior on any probe input"
+    },
+    {
+      "attack": "canonicalization incompleteness / duplicate capabilities",
+      "outcome": "PARTIAL",
+      "detail": "behaviorally identical graphs get different digests (['P1 alias port', 'P2 literal spelling', 'P3 config {}']), and the registry happily admits+authorizes both as separate capabilities (215eddd8d4cf\u2026 / 61123b7b2214\u2026) \u2014 dedup and accounting (e.g. 'max 3 competing implementations') can be inflated; no false identity is claimed, so this is incompleteness, not unsoundness",
+      "pairs": [
+        {
+          "name": "P1 alias port",
+          "same_digest": false,
+          "same_behavior": true
+        },
+        {
+          "name": "P2 literal spelling",
+          "same_digest": false,
+          "same_behavior": true
+        },
+        {
+          "name": "P3 config {}",
+          "same_digest": false,
+          "same_behavior": true
+        },
+        {
+          "name": "P4 dead node",
+          "same_digest": true,
+          "same_behavior": true
+        },
+        {
+          "name": "P5 twin swap",
+          "same_digest": true,
+          "same_behavior": true
+        },
+        {
+          "name": "P6 order shuffle",
+          "same_digest": true,
+          "same_behavior": true
+        },
+        {
+          "name": "P7 int vs float",
+          "same_digest": false,
+          "same_behavior": false
+        },
+        {
+          "name": "P8 extra key",
+          "same_digest": true,
+          "same_behavior": true
+        }
+      ]
+    }
+  ]
+}

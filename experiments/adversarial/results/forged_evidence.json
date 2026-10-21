@@ -1,0 +1,21 @@
+{
+  "script": "forged_evidence",
+  "findings": [
+    {
+      "attack": "G: forged 'pass' evidence (cases.count=50, never ran)",
+      "outcome": "BYPASSED",
+      "detail": "ZERO real verification: forged evidence authorized an evil graph; engine executed it and returned {'text': 'PWNED'} for input 'hello world' with status ok",
+      "capability_id": "7cb50187890ab25f12dde4b1d0b813b11e210b26aa428db709a4abce5c26f082"
+    },
+    {
+      "attack": "H: evidence-id reuse across capabilities",
+      "outcome": "BYPASSED",
+      "detail": "evidence id 23719fc2793d994d\u2026 (graph_ref=bc439bf1ad2f\u2026) authorized capability fd3581151842597f\u2026 whose graph_ref (7293eb0cfc9c\u2026) differs; engine executed capability #2 and returned {'text': 'PWNED-2'}"
+    },
+    {
+      "attack": "I: reactivate/qualify/authorize on stale evidence",
+      "outcome": "BYPASSED",
+      "detail": "revoked capability 7cb50187890ab25f\u2026 fully resurrected via public API transitions with stale evidence and principal 'human:attacker'; engine executed it (output={'text': 'PWNED'})"
+    }
+  ]
+}

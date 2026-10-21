@@ -124,7 +124,9 @@ class CapabilityRegistry:
         enforces content-address bindings (graph_ref, capability_id,
         evidence_id), enforces the MVP safety invariant on permissions and
         requires authority.status == "candidate". Idempotent: admitting an
-        already-registered capability_id returns the existing id.
+        already-registered capability_id returns the existing id — unless
+        that capability was permanently revoked, in which case re-admission
+        is refused (content blacklist, R-13).
         """
         validate(manifest, CAPABILITY_CONTRACT)
         validate(graph, GRAPH_CONTRACT)
@@ -178,6 +180,16 @@ class CapabilityRegistry:
 
         capability_id = manifest["capability_id"]
         if (self.capabilities_dir / f"{capability_id}.json").is_file():
+            if self.revocation_class(capability_id) == "permanent":
+                # Content blacklist (R-13): the capability_id IS the content
+                # digest, so identical content can only arrive here. The
+                # idempotent path must refuse rather than silently return
+                # the permanently-revoked id.
+                raise ValueError(
+                    "permanent revocation: capability "
+                    f"{capability_id} is content-blacklisted; re-admission "
+                    "refused"
+                )
             return capability_id  # idempotent
 
         # Manifest written last: a crash mid-admit can leave orphan
@@ -257,9 +269,13 @@ class CapabilityRegistry:
 
         Validates the promotion contract and the record_id binding, checks
         the transition is legal against the current projected status,
-        enforces the authorization evidence gate, appends the record to
-        the hash-chained ledger (source of truth) and rewrites the manifest
-        projection (authority.status + promotion_events).
+        enforces the authorization evidence gate, refuses reactivation of
+        permanently-revoked capabilities (content blacklist, R-13), appends
+        the record to the hash-chained ledger (source of truth) and
+        rewrites the manifest projection (authority.status +
+        promotion_events). The record body — including an optional
+        ``revocation_class`` on a revoke — is persisted verbatim in the
+        ledger.
         """
         validate(promotion_record, PROMOTION_CONTRACT)
         computed_record_id = compute_record_id(promotion_record, "record_id")
@@ -293,6 +309,17 @@ class CapabilityRegistry:
         if promotion_record["event_type"] == "authorize":
             self._require_authorizing_evidence(promotion_record)
 
+        if promotion_record["event_type"] == "reactivate":
+            if self.revocation_class(capability_id) == "permanent":
+                # Permanent revocation is a content blacklist (R-13): the
+                # transition is refused even when the record is otherwise
+                # fully legal — fresh verification cannot launder content
+                # that was permanently revoked.
+                raise ValueError(
+                    f"permanent revocation: capability {capability_id} is "
+                    "permanently revoked and cannot reactivate"
+                )
+
         stored = self.ledger.append(promotion_record)
 
         # Rewrite the projection; the ledger line remains the source of truth.
@@ -308,6 +335,23 @@ class CapabilityRegistry:
             self.capabilities_dir / f"{capability_id}.json", manifest
         )
         return stored
+
+    def revocation_class(self, capability_id: str) -> str:
+        """Replay the promotion ledger; the class of the LAST revoke.
+
+        The ledger is the source of truth (D-010), so the verdict is
+        independent of the manifest projection and survives registry
+        restarts. Returns the last revoke record's ``revocation_class``
+        ("advisory" when the record predates the field), or "" (empty
+        string) when the capability was never revoked.
+        """
+        last_class = ""
+        for record in self.ledger.iter_records():
+            if record.get("capability_id") != capability_id:
+                continue
+            if record.get("event_type") == "revoke":
+                last_class = record.get("revocation_class", "advisory")
+        return last_class
 
     def _require_authorizing_evidence(self, promotion_record: dict) -> None:
         """The authorization gate: passing verification evidence must exist.

@@ -62,6 +62,12 @@
       "minLength": 1,
       "description": "Human-readable justification."
     },
+    "revocation_class": {
+      "type": "string",
+      "enum": ["advisory", "permanent"],
+      "default": "advisory",
+      "description": "Severity of a revoke transition. 'advisory' (default): the artifact is pulled from execution, but identical content may be re-admitted and reactivated under fresh verification (D-011). 'permanent': content blacklist — the capability can never reactivate and its content is refused re-admission (R-13)."
+    },
     "authority": {
       "type": "object",
       "required": ["principal", "method"],

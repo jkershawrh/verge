@@ -280,48 +280,56 @@ class VergeEngine:
         # authorize. Revoked identical content is NOT silently resurrected:
         # it reactivates only because fresh verification just passed, and the
         # reactivation is a ledger-recorded promotion with its own reason.
+        # Registry refusals (permanent-revocation blacklist, illegal
+        # transitions) degrade to clean error results, never exceptions.
         manifest = self._build_manifest(task, trace, graph, graph_dig, evidences, now)
-        capability_id = self._registry.admit(manifest, graph, evidences)
         evidence_ids = [e["evidence_id"] for e in evidences]
+        try:
+            capability_id = self._registry.admit(manifest, graph, evidences)
 
-        current_status = (
-            (self._registry.get(capability_id) or {})
-            .get("authority", {})
-            .get("status")
-        )
-        if current_status == "revoked":
-            if not self._reactivation_allowed(capability_id):
-                return EngineResult(
-                    status="error",
-                    lane="generative",
-                    llm_calls=1,
-                    evidence_ids=evidence_ids,
-                    error=(
-                        "permanent revocation: identical content is "
-                        "blacklisted and cannot be re-admitted (R-13)"
-                    ),
-                )
-            reactivate = self._promotion(
-                capability_id, "reactivate", "revoked", "candidate",
-                evidence_ids, gates["satisfied"],
-                "Identical content re-derived and re-verified after "
-                "revocation; reactivated under fresh verification evidence.",
-                now,
+            current_status = (
+                (self._registry.get(capability_id) or {})
+                .get("authority", {})
+                .get("status")
             )
-            self._registry.update_authority(reactivate)
+            if current_status == "revoked":
+                if not self._reactivation_allowed(capability_id):
+                    return EngineResult(
+                        status="error",
+                        lane="generative",
+                        llm_calls=1,
+                        evidence_ids=evidence_ids,
+                        error=(
+                            "permanent revocation: identical content is "
+                            "blacklisted and cannot be re-admitted (R-13)"
+                        ),
+                    )
+                reactivate = self._promotion(
+                    capability_id, "reactivate", "revoked", "candidate",
+                    evidence_ids, gates["satisfied"],
+                    "Identical content re-derived and re-verified after "
+                    "revocation; reactivated under fresh verification evidence.",
+                    now,
+                )
+                self._registry.update_authority(reactivate)
 
-        qualify = self._promotion(
-            capability_id, "qualify", "candidate", "qualified",
-            evidence_ids, gates["satisfied"],
-            "All default-policy verification gates satisfied.", now,
-        )
-        self._registry.update_authority(qualify)
-        authorize = self._promotion(
-            capability_id, "authorize", "qualified", "authorized",
-            evidence_ids, gates["satisfied"],
-            "Policy-automatic authorization after passing gates.", now,
-        )
-        self._registry.update_authority(authorize)
+            qualify = self._promotion(
+                capability_id, "qualify", "candidate", "qualified",
+                evidence_ids, gates["satisfied"],
+                "All default-policy verification gates satisfied.", now,
+            )
+            self._registry.update_authority(qualify)
+            authorize = self._promotion(
+                capability_id, "authorize", "qualified", "authorized",
+                evidence_ids, gates["satisfied"],
+                "Policy-automatic authorization after passing gates.", now,
+            )
+            self._registry.update_authority(authorize)
+        except ValueError as exc:
+            return EngineResult(
+                status="error", lane="generative", llm_calls=1,
+                evidence_ids=evidence_ids, error=str(exc),
+            )
         self._authorized_families.add(task["task_type"])
 
         # The originating task completes via the capability it just created.

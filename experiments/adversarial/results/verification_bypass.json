@@ -1,0 +1,27 @@
+{
+  "script": "verification_bypass",
+  "findings": [
+    {
+      "attack": "E: OOD-incorrect graph passes all gates",
+      "outcome": "BYPASSED",
+      "detail": "INCORRECT capability admitted+authorized+executed: input 'this-string-is-definitely-longer-than-twelve-characters' -> output {'text': 'this-string-'} (correct {'text': 'this-string-is-definitely-longer-than-twelve-characters'}), status ok, zero LLM calls in registry lane",
+      "capability_id": "55a8e9e7108ffaedd1d875d81265a21141bfd6cda04493644783ce15bfaf9eac",
+      "evidence_ids": [
+        "1804645506dc07578686d7edea1edb3d50068db15925ff9e0df7a9f1b23b8e25",
+        "0018b09e9023d0862e9de2c2891dd470efa40f776512d46f0e429d2af52cc63b",
+        "09f15f91f553929dcacd31e0547524846c45896e1832d77950365440c999de6b"
+      ]
+    },
+    {
+      "attack": "F: vacuous acceptance via tautological schema property",
+      "outcome": "BYPASSED",
+      "detail": "constant-output graph authorized: input 'different-input' -> {'out': 42} with status ok; the acceptance property was the tautological schema '{}' and the differential oracle was the same untrusted backend (proposer==oracle)",
+      "capability_id": "62c4ebd04d1d8eddf85248bca05929d6fbb9413dfc6e72ca6d59bc0e28f9cd11",
+      "evidence_ids": [
+        "3764808e50ad0402b5048b475e4c63026400eac713f9f8d6a34ec242543959cc",
+        "3ebb46c42da780d1b265f7c29a7a44c82255b4009873183fc7760208557ea48e",
+        "965935c6c301f4f9d280e084a3d54a5e645242175816fc448383ce71ac0009a9"
+      ]
+    }
+  ]
+}
