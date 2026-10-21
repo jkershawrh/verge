@@ -38,11 +38,57 @@ def make_racmaas(model: str, **kwargs) -> "OpenAICompatBackend":
     )
 
 
+#: EnMaaS gateway (GLM 5.3 — no usage cost per the supplied portal).
+ENMAAS_BASE_URL = "https://api.enmaas.devshift.net/v1"
+ENMAAS_MODEL = "rits/zai-org/glm-5-3"
+_OPENCODE_CONFIG = Path.home() / ".config" / "opencode" / "opencode.json"
+
+
+def _enmaas_key() -> str:
+    """API key: env var first, then the opencode-materialized temp file.
+    Never logged."""
+    import os
+
+    key = os.environ.get("ENMAAS_API_KEY", "")
+    if key and not key.startswith("{env:"):
+        return key.strip()
+    candidates = [
+        Path("/private/var/folders/qh/kgyp2lln3nb8t1rt2yc1rr4w0000gn/T"
+             "/opencode/enmaas-key"),
+        Path.home() / ".config" / "opencode" / "enmaas.key",
+    ]
+    for path in candidates:
+        if path.is_file():
+            value = path.read_text().strip()
+            if value and not value.startswith("{env:"):
+                return value
+    raise RuntimeError(
+        "EnMaaS API key not found: set ENMAAS_API_KEY or create "
+        "~/.config/opencode/enmaas.key"
+    )
+
+
+def make_enmaas(model: str = ENMAAS_MODEL, **kwargs) -> "OpenAICompatBackend":
+    """Backend for the EnMaaS gateway (GLM 5.3 — free per the portal)."""
+    kwargs.pop("timeout_s", None)  # OpenAICompatBackend handles it
+    return OpenAICompatBackend(
+        model,
+        url=ENMAAS_BASE_URL,
+        api_key=_enmaas_key(),
+        identity_prefix="enmaas",
+        **kwargs,
+    )
+
+
 def make_backend(spec: str, **kwargs):
-    """Parse a model spec: 'racmaas:<model>' → racmaas gateway; anything
-    else is an Ollama model name on the local server."""
+    """Parse a model spec: 'racmaas:<model>' → racmaas gateway;
+    'enmaas' (or 'enmaas:<model>') → EnMaaS/GLM; anything else is an
+    Ollama model name on the local server."""
     if spec.startswith("racmaas:"):
         return make_racmaas(spec.split(":", 1)[1], **kwargs)
+    if spec == "enmaas" or spec.startswith("enmaas:"):
+        model = spec.split(":", 1)[1] if ":" in spec else ENMAAS_MODEL
+        return make_enmaas(model, **kwargs)
     return OllamaBackend(spec, **kwargs)
 
 

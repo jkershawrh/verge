@@ -105,7 +105,15 @@ def test_api_key_loaded_from_file(tmp_path):
     assert "test-key-value-123" not in json.dumps(trace)
 
 
-def test_make_backend_parses_racmaas_spec():
+def test_make_backend_parses_enmaas_spec():
+    from verge.backends import OpenAICompatBackend, make_backend
+
+    backend = make_backend("enmaas")
+    assert isinstance(backend, OpenAICompatBackend)
+    assert backend.identity()["identity"].startswith(
+        "enmaas:rits/zai-org/glm-5-3"
+    )
+    assert backend.identity()["kind"] == "real-api"
     from verge.backends import OpenAICompatBackend, make_backend
 
     backend = make_backend("racmaas:claude-sonnet-4-6")
@@ -132,3 +140,14 @@ def test_retry_feedback_works_over_openai_transport():
     trace = backend.solve(_task(), seed=0, now=NOW)
     assert trace["cost"]["llm_calls"] == 2
     assert trace["cost"]["llm_tokens_in"] == 1600  # 800 × 2 attempts
+
+
+def test_make_backend_parses_racmaas_spec():
+    from verge.backends import OpenAICompatBackend, make_backend
+
+    backend = make_backend("racmaas:claude-sonnet-4-6")
+    assert isinstance(backend, OpenAICompatBackend)
+    assert backend.identity()["identity"].startswith("racmaas:claude-sonnet-4-6")
+    from verge.backends import OllamaBackend
+
+    assert isinstance(make_backend("granite3.3:8b"), OllamaBackend)
