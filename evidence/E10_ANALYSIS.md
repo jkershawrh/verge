@@ -44,7 +44,27 @@ read ("13% coverage") is not the finding.
    pure-graph verification model; belongs in a v2 side-effect-class design
    with its own permissions contract major version.
 
-## System-perspective findings
+## Update: run-2-with-repair (engine bounded repair, commit `e119717`)
+
+Re-running the frozen corpus with the engine-level repair loop active:
+
+- **Coverage 4/15** (from 2/15): t03 (CSV cleanup) and t04 (filter+sort)
+  converted — the predicted format-failure class responds to feedback.
+- **t01 did NOT convert**: the repair round fixed its config-nesting format
+  error (compile passed) but the re-proposal was semantically wrong
+  (property verification failed). Honest distinction: **repair converts
+  format errors; semantic errors on expressible tasks can persist** —
+  t01 reclassifies as proposer-semantics-limited, not opset gap.
+- All 10 genuine opset gaps unchanged (correctly: no code path exists).
+
+| Run | Coverage | Notes |
+|---|---|---|
+| run-1 (baseline) | 2/15 | 3 format-failures + 10 gaps |
+| run-2-with-repair | 4/15 | 2 format-failures converted; t01 semantics-limited; 10 gaps |
+
+Baseline result restored from git history after a run-label overwrite
+(the same operational mistake as e8-real earlier — run labels now
+supported on all runners).
 
 - **Fail-closed held perfectly**: 13 failures, zero wrong admissions, every
   proposer error caught at compile or verification.
@@ -53,3 +73,5 @@ read ("13% coverage") is not the finding.
   failures are terminal today. Feeding them back is the single
   highest-leverage robustness fix (also predicted to raise local-tier
   admission in e1-real).
+
+## System-perspective findings (updated for run-2)

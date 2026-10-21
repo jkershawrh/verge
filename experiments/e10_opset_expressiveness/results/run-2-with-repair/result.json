@@ -1,0 +1,194 @@
+{
+  "scope": "REAL frontier proposer (racmaas claude-haiku, D-015), frozen 15-task corpus of realistic transformation classes with pre-declared expressibility hypotheses. Corpus tasks have no family oracle \u2192 differential skipped; admission is gated by static + property evidence on the declared example plus adversarial cases. 'Not admitted' conflates opset gaps with proposer failures \u2014 the gap taxonomy distinguishes them via the pre-classified blocking_gap where confirmed.",
+  "backend_kind": "real-api",
+  "proposer": "racmaas:claude-haiku-4-5",
+  "coverage": "4/15",
+  "hypothesis_confirmations": "12/15",
+  "class_coverage": {
+    "per-record reshaping": "4/6",
+    "conditional mapping (small fixed set)": "0/1",
+    "regex extraction": "0/1",
+    "dates": "0/1",
+    "aggregation-by-key": "0/1",
+    "number-to-string formatting": "0/1",
+    "stateful scan": "0/1",
+    "multi-list combination": "0/1",
+    "predicate composition in filters": "0/1",
+    "string templating with multiple fields": "0/1"
+  },
+  "gap_taxonomy": {
+    "unclassified (proposer failed)": 3,
+    "regex (host extraction from arbitrary URLs needs pattern matching beyond split)": 1,
+    "date ops (ISO to US format needs date parsing/formatting)": 1,
+    "group-by/count aggregation (needs key-value accumulation)": 1,
+    "number->string conversion with padding (no tostring op, no zero-padding)": 1,
+    "stateful scan (running totals need accumulation across elements)": 1,
+    "zip/element-wise combination of two lists": 1,
+    "filter predicates are single element ops; composing (contains AND length>N) needs predicate composition": 1,
+    "multi-field template rendering needs element-wise access to several record fields (single-element map binding)": 1
+  },
+  "outcomes": [
+    {
+      "task_id": "t01",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 7.4
+    },
+    {
+      "task_id": "t02",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 20.8
+    },
+    {
+      "task_id": "t03",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 11.5
+    },
+    {
+      "task_id": "t04",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 12.1
+    },
+    {
+      "task_id": "t05",
+      "class": "conditional mapping (small fixed set)",
+      "hypothesis_expressible": true,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": false,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 14.5
+    },
+    {
+      "task_id": "t06",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 2.0
+    },
+    {
+      "task_id": "t07",
+      "class": "regex extraction",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 12.1
+    },
+    {
+      "task_id": "t08",
+      "class": "dates",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 19.8
+    },
+    {
+      "task_id": "t09",
+      "class": "aggregation-by-key",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 15.0
+    },
+    {
+      "task_id": "t10",
+      "class": "number-to-string formatting",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 14.5
+    },
+    {
+      "task_id": "t11",
+      "class": "stateful scan",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 13.9
+    },
+    {
+      "task_id": "t12",
+      "class": "multi-list combination",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "compile failed: trace does not compile to a valid graph (2 error(s)): node 's2' (op 'list.map'): unexpected input port 'other'; node 's2' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {",
+      "duration_s": 21.3
+    },
+    {
+      "task_id": "t13",
+      "class": "predicate composition in filters",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 17.6
+    },
+    {
+      "task_id": "t14",
+      "class": "per-record reshaping",
+      "hypothesis_expressible": true,
+      "admitted": true,
+      "reuse_correct": true,
+      "hypothesis_confirmed": true,
+      "error": null,
+      "duration_s": 1.9
+    },
+    {
+      "task_id": "t15",
+      "class": "string templating with multiple fields",
+      "hypothesis_expressible": false,
+      "admitted": false,
+      "reuse_correct": null,
+      "hypothesis_confirmed": true,
+      "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail",
+      "duration_s": 10.7
+    }
+  ],
+  "thresholds": {
+    "coverage_measured": true,
+    "gap_taxonomy_reported": true
+  },
+  "status": "complete",
+  "experiment_id": "e10-opset-expressiveness",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "e119717"
+  }
+}
