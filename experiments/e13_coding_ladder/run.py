@@ -20,7 +20,7 @@ from verge.compiler import compile_trace_with_errors
 from verge.hashing import digest_json
 from verge.runtime import execute_graph
 
-PROPOSERS = ["racmaas:claude-haiku-4-5", "granite3.3:8b", "qwen2.5:7b"]
+PROPOSERS = ["racmaas:claude-haiku-4-5", "granite3.3:8b", "qwen2.5:7b", "enmaas"]
 REPAIR_ROUNDS = 1  # mirrors the engine's bounded repair
 
 

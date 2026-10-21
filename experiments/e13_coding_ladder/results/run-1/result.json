@@ -25,8 +25,8 @@
     },
     "D3-conditional": {
       "tasks": 4,
-      "format_validity": 0.75,
-      "compile_rate": 0.75,
+      "format_validity": 0.917,
+      "compile_rate": 0.917,
       "admission_rate": 0.0,
       "median_graph_nodes": 2,
       "consensus_tasks": 0,
@@ -35,13 +35,13 @@
     },
     "D4-tree": {
       "tasks": 4,
-      "format_validity": 0.417,
-      "compile_rate": 0.417,
+      "format_validity": 0.667,
+      "compile_rate": 0.583,
       "admission_rate": 0.0,
-      "median_graph_nodes": 1,
-      "consensus_tasks": 1,
+      "median_graph_nodes": 2,
+      "consensus_tasks": 0,
       "consensus_all_correct": 0,
-      "false_agreement_tasks": 1
+      "false_agreement_tasks": 0
     },
     "D5-codegen": {
       "tasks": 4,
@@ -60,6 +60,6 @@
   "environment": {
     "python": "3.14.6",
     "verge": "0.1.0",
-    "commit": "b140aa0"
+    "commit": "378bb12"
   }
 }
