@@ -65,6 +65,7 @@ class VergeEngine:
         policy_id: str = "policy:default@1",
         principal: str | None = None,
         verify_n_cases: int = 50,
+        authorization_check: Callable[[str], bool] | None = None,
     ):
         from verge.economics import CostLedger
 
@@ -83,7 +84,16 @@ class VergeEngine:
         self._policy_id = policy_id
         self._principal = principal or policy_id
         self._verify_n = verify_n_cases
+        self._authorization_check = authorization_check
         self._authorized_families: set[str] = set()
+
+    def _is_authorized(self, capability_id: str) -> bool:
+        """Authorization decision. When an authorization_check is injected
+        (e.g. ledger-authoritative replay), it overrides the projection
+        read — a tampered manifest can never resurrect a capability."""
+        if self._authorization_check is not None:
+            return self._authorization_check(capability_id)
+        return self._registry.authorized(capability_id)
 
     # ------------------------------------------------------------------
     def submit(self, task: dict, *, now: str | None = None, seed: int = 0) -> EngineResult:
@@ -115,7 +125,7 @@ class VergeEngine:
             task["task_type"], task["input_schema"], task["output_schema"]
         )
         authorized = sorted(
-            (m for m in matches if self._registry.authorized(m["capability_id"])),
+            (m for m in matches if self._is_authorized(m["capability_id"])),
             key=lambda m: m["capability_id"],
         )
         self._cost(task_id, "lookup", time.monotonic() - t0)

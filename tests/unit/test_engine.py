@@ -316,6 +316,20 @@ def test_engine_is_deterministic_for_fixed_inputs():
     assert r1.output == r2.output
 
 
+def test_injected_authorization_check_overrides_projection():
+    st = stubs()
+    engine = make_engine(st)
+    task = make_task("data.string.normalize_email_list",
+                     {"emails": ["  Alice@Example.COM "]})
+    engine.submit(task, now=NOW, seed=0)
+    # Ledger-authoritative-style check that denies everything (simulating a
+    # revoked-everywhere ledger): registry lane must be bypassed.
+    engine._authorization_check = lambda cid: False
+    result = engine.submit(task, now=NOW, seed=0)
+    assert result.lane == "generative"
+    assert result.llm_calls == 1
+
+
 def test_promotion_flow_qualifies_then_authorizes():
     st = stubs()
     engine = make_engine(st)
