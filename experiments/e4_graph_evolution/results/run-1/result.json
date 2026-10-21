@@ -1,0 +1,336 @@
+{
+  "scope": "Simulated backend; wired engine over the frozen e5 workload; rewrite candidates verified exactly as the engine verifies and admitted through the real registry; benchmarks are interpreter-internal wall-clock on this machine.",
+  "backend_kind": "simulated",
+  "status": "pass",
+  "n_cases": 60,
+  "n_families": 5,
+  "opset_version": "1.1.0",
+  "families": {
+    "data.list.reverse_words": {
+      "original_capability_id": "7f6c142edeb443c5e77be5fded8bbc4ce0c20a269aa043848ee933b566b9355e",
+      "original": {
+        "workload": {
+          "ok": true,
+          "n_cases": 12,
+          "repeats": 5,
+          "n_samples": 60,
+          "median_ms": 0.016666999727021903,
+          "p95_ms": 0.02304099325556308,
+          "total_ms": 0.2028350136242807,
+          "node_evaluations": 93,
+          "error": null
+        },
+        "stress": {
+          "ok": true,
+          "n_cases": 5,
+          "repeats": 15,
+          "n_samples": 75,
+          "median_ms": 13.703624994377606,
+          "p95_ms": 14.081499990425073,
+          "total_ms": 68.53658299951348,
+          "node_evaluations": 100015,
+          "error": null
+        }
+      },
+      "rewrites": [],
+      "dropped": []
+    },
+    "data.list.sort_words": {
+      "original_capability_id": "577761340771b81f66ca7e0b64473e07048754774d63da5f4d6ccaa657b468ad",
+      "original": {
+        "workload": {
+          "ok": true,
+          "n_cases": 12,
+          "repeats": 5,
+          "n_samples": 60,
+          "median_ms": 0.01735449768602848,
+          "p95_ms": 0.020000006770715117,
+          "total_ms": 0.20729299285449088,
+          "node_evaluations": 99,
+          "error": null
+        },
+        "stress": {
+          "ok": true,
+          "n_cases": 5,
+          "repeats": 15,
+          "n_samples": 75,
+          "median_ms": 18.117416999302804,
+          "p95_ms": 18.70370800315868,
+          "total_ms": 90.60129200224765,
+          "node_evaluations": 100015,
+          "error": null
+        }
+      },
+      "rewrites": [],
+      "dropped": []
+    },
+    "data.number.abs_sum": {
+      "original_capability_id": "914040587bccb588787777ffd95f3feecc3c5b407e3d2752e87d0a9d0f5e0652",
+      "original": {
+        "workload": {
+          "ok": true,
+          "n_cases": 12,
+          "repeats": 5,
+          "n_samples": 60,
+          "median_ms": 0.017562502762302756,
+          "p95_ms": 0.021750005544163287,
+          "total_ms": 0.217707987758331,
+          "node_evaluations": 106,
+          "error": null
+        },
+        "stress": {
+          "ok": true,
+          "n_cases": 5,
+          "repeats": 15,
+          "n_samples": 75,
+          "median_ms": 16.29891700576991,
+          "p95_ms": 17.148458005976863,
+          "total_ms": 81.54562699201051,
+          "node_evaluations": 100015,
+          "error": null
+        }
+      },
+      "rewrites": [],
+      "dropped": []
+    },
+    "data.string.normalize_email_list": {
+      "original_capability_id": "36efa291301497fbd6e442916a3da3c652f16858e8a9eaac7a42fc3a2a0cc4b9",
+      "original": {
+        "workload": {
+          "ok": true,
+          "n_cases": 12,
+          "repeats": 5,
+          "n_samples": 60,
+          "median_ms": 0.02220849273726344,
+          "p95_ms": 0.027000001864507794,
+          "total_ms": 0.2652080002008006,
+          "node_evaluations": 156,
+          "error": null
+        },
+        "stress": {
+          "ok": true,
+          "n_cases": 5,
+          "repeats": 15,
+          "n_samples": 75,
+          "median_ms": 27.066750000813045,
+          "p95_ms": 28.3073750033509,
+          "total_ms": 135.3716669837013,
+          "node_evaluations": 200015,
+          "error": null
+        }
+      },
+      "rewrites": [
+        {
+          "rule": "commutative-map-swap",
+          "digest": "ada997c7fad0700eb2ccabdcf19b13373eb8e3149127e66ef29155d1e23a5513",
+          "admitted": true,
+          "capability_id": "eb025ccfebef59d6eabe9df9c0976a449342d3e205c8bb91b0816b5dd3c5c445",
+          "verification": {
+            "gates_ok": true,
+            "satisfied": [
+              "static",
+              "property",
+              "differential"
+            ],
+            "unsatisfied": [],
+            "evidence_ids": [
+              "43f1d04b3d3a63f7a779771073f824192b3f463df475f97b7bd1129f715f5aca",
+              "0bea579838ff793c77cc74d1522a94159b3ab295f4cc79396764b6eb880841f2",
+              "2788d78482bb3f11430c6b26b13f090d30deb39a8c303fdd7f6e9ddb597ef26c"
+            ]
+          },
+          "name": "compiled:data.string.normalize_email_list-swapped",
+          "version": 2,
+          "workload": {
+            "ok": true,
+            "n_cases": 12,
+            "repeats": 5,
+            "n_samples": 60,
+            "median_ms": 0.020687002688646317,
+            "p95_ms": 0.025792003725655377,
+            "total_ms": 0.24870903871487826,
+            "node_evaluations": 156,
+            "error": null
+          },
+          "stress_paired": {
+            "ok": true,
+            "error": null,
+            "original": {
+              "n_samples": 75,
+              "median_ms": 26.95920800033491,
+              "p95_ms": 28.640958000323735,
+              "case_min_sum_ms": 134.29329100472387,
+              "node_evaluations": 200015
+            },
+            "candidate": {
+              "n_samples": 75,
+              "median_ms": 27.02783299901057,
+              "p95_ms": 28.661709002335556,
+              "case_min_sum_ms": 134.59100101317745,
+              "node_evaluations": 200015
+            },
+            "median_speedup": 0.9974609507658949,
+            "floor_speedup": 0.9977880392729642
+          },
+          "speedup_stress_median": 0.9974609507658949,
+          "speedup_stress_floor": 0.9977880392729642
+        },
+        {
+          "rule": "map-chain-fusion",
+          "digest": "ad16d82a44ed245bd7482534811fde97d3c4046e252d4c961c0d5114d5c8f4dd",
+          "admitted": true,
+          "capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
+          "verification": {
+            "gates_ok": true,
+            "satisfied": [
+              "static",
+              "property",
+              "differential"
+            ],
+            "unsatisfied": [],
+            "evidence_ids": [
+              "c6fbc4d4d27ce4c0b8f1d24e9b681d59cf443ae008f0fa99ef90c26ae4a7d182",
+              "be1674487109485c82d9af9f2134ed129f13f00f4a748979d4a14506d4e75065",
+              "2e06034d56653d6fcbca2ac4404df43f877610b48ade87faa58e5a6f10a8a153"
+            ]
+          },
+          "name": "compiled:data.string.normalize_email_list-fused",
+          "version": 2,
+          "workload": {
+            "ok": true,
+            "n_cases": 12,
+            "repeats": 5,
+            "n_samples": 60,
+            "median_ms": 0.017124999430961907,
+            "p95_ms": 0.022332998923957348,
+            "total_ms": 0.21149899112060666,
+            "node_evaluations": 144,
+            "error": null
+          },
+          "stress_paired": {
+            "ok": true,
+            "error": null,
+            "original": {
+              "n_samples": 75,
+              "median_ms": 28.049540997017175,
+              "p95_ms": 29.588042001705617,
+              "case_min_sum_ms": 136.31741599238012,
+              "node_evaluations": 200015
+            },
+            "candidate": {
+              "n_samples": 75,
+              "median_ms": 27.85687500727363,
+              "p95_ms": 29.66383298917208,
+              "case_min_sum_ms": 136.23541599372402,
+              "node_evaluations": 200010
+            },
+            "median_speedup": 1.006916281517336,
+            "floor_speedup": 1.000601899278965
+          },
+          "speedup_stress_median": 1.006916281517336,
+          "speedup_stress_floor": 1.000601899278965,
+          "fused_correct_workload": "12/12",
+          "fused_correct_stress": "5/5",
+          "slower_median": false,
+          "slower_floor": false,
+          "slower": false
+        }
+      ],
+      "dropped": []
+    },
+    "data.string.upper_join": {
+      "original_capability_id": "501d90cba1bcbc104db85f24b6fa640e664273ef606ec8dae4ecbdee78613fff",
+      "original": {
+        "workload": {
+          "ok": true,
+          "n_cases": 12,
+          "repeats": 5,
+          "n_samples": 60,
+          "median_ms": 0.01631199847906828,
+          "p95_ms": 0.019333005184307694,
+          "total_ms": 0.19608301226980984,
+          "node_evaluations": 84,
+          "error": null
+        },
+        "stress": {
+          "ok": true,
+          "n_cases": 5,
+          "repeats": 15,
+          "n_samples": 75,
+          "median_ms": 14.412083008210175,
+          "p95_ms": 14.855417000944726,
+          "total_ms": 71.97137600451242,
+          "node_evaluations": 100015,
+          "error": null
+        }
+      },
+      "rewrites": [],
+      "dropped": []
+    }
+  },
+  "retained_alternatives": 2,
+  "retained_fused": 1,
+  "fused_correctness": 1.0,
+  "fused_slower": 0,
+  "thresholds": {
+    "retained_alternatives_min >= 1": true,
+    "fused_correctness == 1.0": true,
+    "fused_speedup_reported": true,
+    "fused_slower == 0": true
+  },
+  "selection": {
+    "prefer": "node_evaluations",
+    "prefer_rationale": "The interpreter's guarded-op application count is the deterministic cost unit; the wall-clock effect of fusing one map pair is ~1% on 20k-element inputs \u2014 near machine noise (raw timing figures are reported per family). Selection by evaluation count is therefore the reproducible demonstration; selection by median_ms is reported in selector_benchmarks.",
+    "benchmark_workload": "family stress set: 5 lists of 20000 elements",
+    "submitted_input": {
+      "emails": [
+        "  Selection@Demo.IO ",
+        "paired@stress-run.org"
+      ]
+    },
+    "lane": "registry",
+    "selected_capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
+    "fused_capability_id": "256f6bedd2e5cd3e9502dc9f6d64dda93c160c9ef00a8582ed853529d8025b08",
+    "serves_fused": true,
+    "output_matches_expected": true,
+    "selector_benchmarks": {
+      "ad16d82a44ed245bd7482534811fde97d3c4046e252d4c961c0d5114d5c8f4dd": {
+        "ok": true,
+        "median_ms": 27.422165992902592,
+        "p95_ms": 28.331749999779277,
+        "node_evaluations": 200010,
+        "n_samples": 75
+      },
+      "5295322355376bda73d10c4132fce6e9a30ecf7aebd3973b0ab4ce4af084b45d": {
+        "ok": true,
+        "median_ms": 27.01583299494814,
+        "p95_ms": 28.81237500696443,
+        "node_evaluations": 200015,
+        "n_samples": 75
+      },
+      "ada997c7fad0700eb2ccabdcf19b13373eb8e3149127e66ef29155d1e23a5513": {
+        "ok": true,
+        "median_ms": 26.96529201057274,
+        "p95_ms": 27.717707998817787,
+        "node_evaluations": 200015,
+        "n_samples": 75
+      }
+    }
+  },
+  "methodology": {
+    "stress_set": "5 lists of 20000 elements per family, deterministic seed (random.Random('e4-stress|<task_type>'))",
+    "stress_limits": "raised interpreter limits (500k evaluations, 60s timeout, 50MB output); the wiring default (10k evaluations) cannot execute 20k-element map chains",
+    "paired_comparison": "original/candidate executions interleaved within each case window so machine drift hits both graphs equally; ratios are computed from the same window",
+    "slower_definition": "a fused candidate counts as slower only when BOTH the paired median and the per-case-minimum cost floor are worse than the original's; a single-estimator deficit within run noise does not count (symmetric rule \u2014 the same standard applies before calling anything faster)",
+    "workload_benchmark": "frozen e5 cases per family (12 per family), default interpreter limits, executor identical to the wired engine",
+    "verification": "static (validate_graph + opset pin) + property (declared case + 50 generated, seed 0) + differential (family reference, declared inputs + 50 generated, seed 0); default gate policy"
+  },
+  "scope_note": "Honest limitations: (1) the backend is simulated \u2014 the mechanism (rewrite -> verify -> retain -> select) is demonstrated, not real-model cost savings; (2) timings are interpreter-internal wall-clock on this machine and the fused speedup (~1% median on 20k-element stress inputs) reflects the structural saving (one intermediate list pass out of ~40k guarded op applications) \u2014 it is close to machine noise and must not be read as a model-cost or production-latency claim; (3) node_evaluations differences are deterministic and favor the fused graph on every input; (4) behavioral equivalence of rewrites is empirical confidence on the frozen + generated + stress case distributions, never a proof; (5) the commutative-swap rule rests on an empirical claim about Python string semantics that differential verification checks, not proves.",
+  "experiment_id": "e4-graph-evolution",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "783008f"
+  }
+}

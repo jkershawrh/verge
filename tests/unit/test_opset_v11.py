@@ -158,18 +158,15 @@ def test_chained_applications_count_toward_node_evaluations():
 
 
 def test_chained_applications_respect_evaluation_budget():
+    from verge.runtime import ExecutionLimits
+
     graph = _graph(
         [_map_node("m", {"ops": ["string.trim", "string.to_lower"]})],
         {"ref": "$m"},
         "1.1.0",
     )
-    outcome = execute_graph(
-        graph, ["a"] * 10, limits=None._copied if False else None,
-    ) if False else execute_graph(graph, ["a"] * 10)
-    # 10 elements x 2 ops + 1 node = 21 applications needed; default budget is
-    # far higher, so shrink it to prove the choke point fires mid-chain.
-    from verge.runtime import ExecutionLimits
-
+    # 10 elements x 2 ops + 1 node = 21 applications needed; shrink the budget
+    # to 10 to prove the choke point fires mid-chain.
     outcome = execute_graph(
         graph, ["a"] * 10, limits=ExecutionLimits(max_node_evaluations=10)
     )

@@ -1,4 +1,4 @@
-"""Closed pure-op opset v1.0.0 — the only vocabulary the runtime can execute.
+"""Closed pure-op opset v1.1.0 — the only vocabulary the runtime can execute.
 
 Safety posture (normative, AGENTS.md): every executed graph is untrusted
 input. This registry is a closed, static table of pure functions over JSON
@@ -37,6 +37,21 @@ and remain fully resource-guarded: the internal evaluation choke point
 threads the caller's guard through every nesting level, so every element
 application at every depth is counted and timeout-checked.
 
+Chained element ops (``list.map`` only, v1.1.0)
+------------------------------------------------
+``list.map`` additionally accepts ``{"ops": [<entry>, ...]}`` where each
+entry is a bare op name (string) or a single-op config object
+``{"op": <name>, "config": {...}?}``. Each element flows through the whole
+chain in ONE pass — entry 1's output is entry 2's input, and so on; the
+result is exactly the sequential composition of the same single-op maps
+(fusion of ``map(f)`` then ``map(g)`` into ``map g∘f``). Entries follow the
+same first-declared-port binding and inner-config split rules as the
+single-op form. ``list.filter`` stays single-op. Mixing ``"op"`` and
+``"ops"`` keys, an empty chain, or malformed entries are ``config`` errors.
+Every application at every chain position goes through the evaluation choke
+point: a 2-entry chain over N elements performs exactly ``2N`` counted,
+timeout-checked element applications (plus one for the map node itself).
+
 Compatibility alias: ``list.map`` and ``list.filter`` declare their list
 port as ``l`` (the v1.0.0 signature), and additionally accept ``list`` as
 an alias for that port because the frozen contract example
@@ -46,6 +61,13 @@ an error; :func:`op_signature` reports only the canonical ``l``.
 ``logic.select`` is EAGER by construction: the interpreter resolves every
 input port of a node before applying the op, so both branches are evaluated
 (and counted) first; only then does select pick one.
+
+Versioning
+----------
+v1.1.0 is ADDITIVE over v1.0.0: no op was added, removed or re-signatured —
+the only change is the chained-config form above. Graphs pinned
+``"1.0.0"`` execute unchanged, so ``OPSET_VERSION`` compares equal to every
+pin in :data:`SUPPORTED_OPSET_VERSIONS` (see :class:`_OpsetVersion`).
 """
 
 from __future__ import annotations
@@ -55,7 +77,46 @@ from typing import Any, Callable
 
 from ..hashing import canonical_json
 
-OPSET_VERSION = "1.0.0"
+#: Every opset version whose graphs this runtime executes, oldest first.
+#: v1.1.0 is additive over v1.0.0, so "1.0.0"-pinned graphs still run.
+SUPPORTED_OPSET_VERSIONS = ("1.0.0", "1.1.0")
+
+_SUPPORTED_VERSION_SET = frozenset(SUPPORTED_OPSET_VERSIONS)
+
+
+class _OpsetVersion(str):
+    """The current opset version with backward-compatible pin equality.
+
+    ``str(value)`` is the current version. Because v1.1.0 is additive over
+    v1.0.0, this runtime still SATISFIES a "1.0.0" pin: ``==`` answers
+    "does this runtime satisfy this pin?" — True for every version in
+    :data:`SUPPORTED_OPSET_VERSIONS`, False for everything else. This keeps
+    injected static-verification pins (e.g. wiring's
+    ``opset_version=OPSET_VERSION``) accepting graphs compiled with the
+    v1.0.0 compiler default while still rejecting unknown versions. Use
+    ``str(OPSET_VERSION)`` when the exact current version string matters.
+    """
+
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if isinstance(other, str) and other in _SUPPORTED_VERSION_SET:
+            return True
+        return str.__eq__(self, other)
+
+    def __ne__(self, other):
+        result = self.__eq__(other)
+        if result is NotImplemented:
+            return result
+        return not result
+
+    def __hash__(self):
+        return str.__hash__(self)
+
+
+#: The opset version this runtime implements (see :class:`_OpsetVersion`
+#: for the pin-satisfaction equality semantics).
+OPSET_VERSION = _OpsetVersion("1.1.0")
 
 
 class OpError(ValueError):
@@ -593,15 +654,88 @@ def _resolve_element_call(op_name: str, config: dict) -> tuple[str, str, dict, d
     return element_op, element_port, port_bindings, element_config
 
 
+def _resolve_chain_entry(op_name: str, entry) -> tuple[str, str, dict, dict]:
+    """Validate one chain entry (v1.1.0); return the element-op call plan.
+
+    A chain entry is a bare op name (string) or a single-op config object
+    ``{"op": <name>, "config": {...}?}`` — the same shape, first-declared-
+    port binding and inner-config split rules as the single-op form.
+    """
+    if _is_string(entry):
+        spec = _REGISTRY.get(entry)
+        if spec is None:
+            raise OpError("unknown_op", f"{op_name}: unknown chain element op '{entry}'")
+        return entry, next(iter(spec.inputs)), {}, {}
+    if isinstance(entry, dict):
+        return _resolve_element_call(op_name, entry)
+    raise OpError(
+        "config",
+        f"{op_name}: chain entries must be op names or "
+        f"{{'op': ..., 'config': ...}} objects, got {_type_name(entry)}",
+    )
+
+
+def _resolve_plans(op_name: str, config: dict) -> list[tuple[str, str, dict, dict]]:
+    """Validate a higher-order config; return the ordered element-call plans.
+
+    Two config forms (chain form: ``list.map`` only, v1.1.0):
+
+    - single-op: ``{"op": <name>, "config": {...}?}`` — unchanged v1.0.0;
+    - chain: ``{"ops": [<entry>, ...]}`` — each element flows entry1 ->
+      entry2 -> ... in one pass (one list traversal, no intermediates).
+
+    ``list.filter`` supports only the single-op form. Every entry follows
+    the same binding rules; a one-entry list is exactly the single-op form.
+    """
+    if not isinstance(config, dict):
+        raise OpError(
+            "config",
+            f"{op_name}: config must be an object, got {_type_name(config)}",
+        )
+    has_op = "op" in config
+    has_ops = "ops" in config
+    if has_op and has_ops:
+        raise OpError(
+            "config",
+            f"{op_name}: config cannot mix 'op' and 'ops'",
+        )
+    if has_ops:
+        if op_name == "list.filter":
+            raise OpError(
+                "config",
+                f"{op_name}: chained 'ops' config is not supported; "
+                f"use the single-op form",
+            )
+        extra = set(config) - {"ops"}
+        if extra:
+            raise OpError("config", f"{op_name}: unknown config field(s) {sorted(extra)}")
+        entries = config["ops"]
+        if not isinstance(entries, list) or not entries:
+            raise OpError(
+                "config",
+                f"{op_name}: config.ops must be a non-empty list of element-op entries",
+            )
+        return [_resolve_chain_entry(op_name, entry) for entry in entries]
+    return [_resolve_element_call(op_name, config)]
+
+
 def _apply_elements(op_name: str, elements: list, config: dict, guard) -> Any:
-    """Apply the element op to every element (shared by map and filter)."""
-    element_op, element_port, port_bindings, element_config = _resolve_element_call(op_name, config)
+    """Apply the element op(s) to every element (shared by map and filter).
+
+    For chained configs (``list.map`` v1.1.0) each element flows through the
+    whole chain in one pass. EVERY op application at every chain position —
+    and every filter predicate application — goes through ``_evaluate`` and
+    therefore through the resource guard: a 2-entry chain over N elements
+    performs exactly 2N counted, timeout-checked applications.
+    """
     filtering = op_name == "list.filter"
+    plans = _resolve_plans(op_name, config)
     out: list = []
-    for element in elements:
-        call = {element_port: element, **port_bindings}
-        result = _evaluate(element_op, call, element_config, guard)
-        if filtering:
+    if filtering:
+        element_op, element_port, port_bindings, element_config = plans[0]
+        for element in elements:
+            call = {element_port: element, **port_bindings}
+            result = _evaluate(element_op, call, element_config, guard)
             if not _is_boolean(result):
                 raise OpError(
                     "non_boolean_predicate",
@@ -610,8 +744,13 @@ def _apply_elements(op_name: str, elements: list, config: dict, guard) -> Any:
                 )
             if result:
                 out.append(element)
-        else:
-            out.append(result)
+        return out
+    for element in elements:
+        value = element
+        for element_op, element_port, port_bindings, element_config in plans:
+            call = {element_port: value, **port_bindings}
+            value = _evaluate(element_op, call, element_config, guard)
+        out.append(value)
     return out
 
 
@@ -680,7 +819,16 @@ def evaluate_op(op: str, inputs: dict, config: dict | None = None) -> Any:
 
 
 def op_signature(op: str) -> dict:
-    """Declared signature of an op; ``KeyError`` for unknown ops."""
+    """Declared signature of an op; ``KeyError`` for unknown ops.
+
+    ``list.map`` (v1.1.0) accepts two config forms: the unchanged v1.0.0
+    single-op form ``{"op": <name>, "config": {...}?}`` and the chain form
+    ``{"ops": [<name> | {"op": <name>, "config": {...}?}, ...]}`` applying
+    each element through the whole chain in one pass (order preserved:
+    data flows entry 1 -> entry 2 -> ...). ``list.filter`` supports only
+    the single-op form. The returned signature shape is unchanged by the
+    config extension (``higher_order: True`` on both ops).
+    """
     spec = _REGISTRY.get(op)
     if spec is None:
         raise KeyError(op)

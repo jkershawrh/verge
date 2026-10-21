@@ -16,12 +16,21 @@ Guarantees:
 - Structural pre-validation (shape, ir/opset version, unknown op, unknown
   port, dangling reference, cycles) happens before any evaluation and
   always yields ``status='error'`` with zero node evaluations.
+- The runtime executes every opset version it declares support for
+  (opset v1.1.0 is additive over v1.0.0); a graph pinned to a version
+  outside that set is rejected structurally. Chained ``list.map`` configs
+  are a v1.1.0 feature: a graph pinned ``"1.0.0"`` that uses one is
+  rejected structurally (the pin is honest provenance, not decoration —
+  best-effort at the top-level node configs; deeply nested chain configs
+  still fail evaluation-time config validation on any runtime that does
+  not support them).
 - Evaluation is lazy (driven by ``output_binding``) and memoized; a node
   referenced N times evaluates once. ``logic.select`` is EAGER: both input
   branches are resolved — and counted — before the op chooses one.
 - Every op application counts against ``max_node_evaluations``, including
   each ``list.map``/``list.filter`` element application at every nesting
-  depth (the opset's evaluation choke point threads the limiter through).
+  depth and every chained-application position (the opset's evaluation
+  choke point threads the limiter through).
 - The wall clock is checked between applications; exceeding ``timeout_ms``
   yields ``status='timeout'``.
 - The final result is guarded: its canonical JSON encoding must serialize
@@ -199,11 +208,12 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
             "structural",
             f"unsupported ir_version {graph['ir_version']!r} (expected '1.0.0')",
         )
-    if graph["opset_version"] != opset.OPSET_VERSION:
+    if graph["opset_version"] not in opset.SUPPORTED_OPSET_VERSIONS:
         raise OpError(
             "structural",
             f"opset version mismatch: graph pins {graph['opset_version']!r}, "
-            f"runtime provides {opset.OPSET_VERSION!r}",
+            f"runtime provides {opset.OPSET_VERSION!r} "
+            f"(supports {' or '.join(opset.SUPPORTED_OPSET_VERSIONS)})",
         )
     nodes = graph["nodes"]
     if not isinstance(nodes, list):
@@ -235,6 +245,20 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
         config = node.get("config", {})
         if not isinstance(config, dict):
             raise OpError("structural", f"node '{nid}': config must be an object")
+        if (
+            graph["opset_version"] == "1.0.0"
+            and op == "list.map"
+            and "ops" in config
+        ):
+            # Pin honesty: the chained config is a v1.1.0 feature; a graph
+            # pinned "1.0.0" must not use it. (Under pure v1.0.0 rules such a
+            # config was always an evaluation-time error, so this rejects
+            # nothing that was previously legal.)
+            raise OpError(
+                "structural",
+                f"node '{nid}': chained list.map config requires opset_version "
+                f"'1.1.0' (graph pins '1.0.0')",
+            )
         node_map[nid] = node
 
     deps: dict[str, tuple[str, ...]] = {}

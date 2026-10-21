@@ -35,6 +35,8 @@ Statuses are never averaged into a production claim.
 | 21 | Independent review (cold reviewer) | GREEN | commit `9154610` audit | reviewer reproduced quality gate + E2/E7 (+E1/E5/E6/E8) exactly; verdict SHIP-WITH-CAVEATS; W-2/W-5 remediated in commits following `cfb299f`; report retained in session evidence |
 | 22 | Adversarial validation: 24 probes — 12 BYPASSED, 4 PARTIAL, 8 HELD | GREEN (attack evidence retained; see scope) | attack scripts + outcomes on disk | `experiments/adversarial/REPORT.md` + per-probe results; **6 bypass vectors closed same day** (evidence-graph binding, reactivation freshness, graph-store re-hash, intake canonical-JSON + own-schema guards, ledger-authoritative `authorized()`) — commits `710ca91`, this commit; remaining 6 registered as R-07/R-15/R-16/R-17/R-18/R-19 with Phase 4/5 targets |
 | 23 | Sandbox purity + canonicalization soundness under attack | GREEN | 8 canonicalization attacks + op-injection probes | adversarial C-series + S-purity: HELD (no same-digest behavioral divergence; no op/config path escapes the closed registry) |
+| 24 | E4: recursive graph evolution — rewrites verified, retained, selected | GREEN | simulated backend; 1 of 5 families has a fusable chain (workload-bounded); speedup is interpreter-internal | `experiments/e4_graph_evolution/results/run-1/result.json` — 2 retained alternatives, fused correctness 1.0, strictly fewer evaluations, selection demo passes; opset v1.1.0 additive (pin-satisfaction equality, documented) |
+| 25 | Round-2 quality matrix after all Phase-4 changes | GREEN | this machine/commit | `rubric/score.py`: TDD 757, BDD 8, EDD 3, CDD 23, CBT 10 — 0 failed |
 
 ## Standing honesty notes
 
