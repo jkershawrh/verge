@@ -431,7 +431,7 @@ def _op_identity(i: dict, c: dict) -> Any:
 
 
 class _OpSpec:
-    __slots__ = ("name", "inputs", "output", "fn", "higher_order")
+    __slots__ = ("name", "inputs", "output", "fn", "higher_order", "aliases")
 
     def __init__(
         self,
@@ -440,12 +440,15 @@ class _OpSpec:
         output: str,
         fn: Callable[[dict, dict], Any] | None,
         higher_order: bool = False,
+        aliases: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.inputs = inputs  # dict order is the fixed port order (API norm)
         self.output = output
         self.fn = fn
         self.higher_order = higher_order
+        # Compatibility aliases (alias port name -> canonical port name).
+        self.aliases = aliases or {}
 
 
 _REGISTRY: dict[str, _OpSpec] = {
@@ -501,8 +504,10 @@ _REGISTRY: dict[str, _OpSpec] = {
     ),
     # list
     "list.length": _OpSpec("list.length", {"l": "list"}, "number", _op_list_length),
-    "list.map": _OpSpec("list.map", {"l": "list"}, "list", None, higher_order=True),
-    "list.filter": _OpSpec("list.filter", {"l": "list"}, "list", None, higher_order=True),
+    "list.map": _OpSpec("list.map", {"l": "list"}, "list", None, higher_order=True,
+                       aliases={"list": "l"}),
+    "list.filter": _OpSpec("list.filter", {"l": "list"}, "list", None, higher_order=True,
+                           aliases={"list": "l"}),
     "list.concat": _OpSpec("list.concat", {"a": "list", "b": "list"}, "list", _op_list_concat),
     "list.reverse": _OpSpec("list.reverse", {"l": "list"}, "list", _op_list_reverse),
     "list.sort": _OpSpec("list.sort", {"l": "list"}, "list", _op_list_sort),
@@ -625,6 +630,21 @@ def _evaluate(op: str, inputs: dict | None, config: dict | None, guard) -> Any:
         config = {}
     if not isinstance(config, dict):
         raise OpError("config", f"config must be an object, got {_type_name(config)}")
+    if spec.aliases:
+        renamed = None
+        for alias, canonical in spec.aliases.items():
+            if alias in inputs:
+                if canonical in inputs:
+                    raise OpError(
+                        "unknown_port",
+                        f"{op}: ports '{canonical}' and '{alias}' are aliases of each "
+                        f"other; provide exactly one",
+                    )
+                if renamed is None:
+                    renamed = dict(inputs)
+                renamed[canonical] = renamed.pop(alias)
+        if renamed is not None:
+            inputs = renamed
     extra = set(inputs) - set(spec.inputs)
     if extra:
         raise OpError("unknown_port", f"{op}: unknown input port(s) {sorted(extra)}")

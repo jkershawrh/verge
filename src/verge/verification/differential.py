@@ -215,8 +215,11 @@ def _task_parts(task: Any) -> _Parts:
     return _Parts(True, "", input_schema, test_cases)
 
 
-def _case_pool(parts: _Parts, *, n_cases: int, seed: int) -> list[dict]:
-    """Declared inputs verbatim (deduplicated) + generated cases."""
+def _case_pool(parts: _Parts, *, n_cases: int, seed: int) -> tuple[list[dict], int]:
+    """Declared inputs verbatim (deduplicated) + generated cases.
+
+    Returns ``(pool, n_declared)``.
+    """
     pool: list[dict] = []
     seen: set[str] = set()
     for index, case in enumerate(parts.test_cases):
@@ -230,6 +233,7 @@ def _case_pool(parts: _Parts, *, n_cases: int, seed: int) -> list[dict]:
                 case.get("name") if isinstance(case, dict) else None
             ) or f"declared-{index:04d}"
             pool.append({"name": name, "input": value})
+    n_declared = len(pool)
     pool.extend(
         generate_cases(
             input_schema=parts.input_schema,
@@ -238,7 +242,7 @@ def _case_pool(parts: _Parts, *, n_cases: int, seed: int) -> list[dict]:
             seed=seed,
         )
     )
-    return pool
+    return pool, n_declared
 
 
 def _add_example(examples: list[dict], case_input: Any, reason: str) -> None:
@@ -247,7 +251,6 @@ def _add_example(examples: list[dict], case_input: Any, reason: str) -> None:
 
 
 def _claim_scope(*, total: int, n_declared: int, global_reason: str | None) -> str:
-    # n_declared is computed by the caller from the pool composition
     parts = [
         f"Agreement on {total} cases is empirical confidence, not equivalence "
         f"proof. Cases: {n_declared} declared task inputs plus "
