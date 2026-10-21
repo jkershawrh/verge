@@ -1,0 +1,16 @@
+{
+  "experiment_id": "e1-cross-model-agreement",
+  "hypothesis": "Something will happen.",
+  "baselines": [],
+  "frozen_dataset": {
+    "path": "experiments/e1/dataset.jsonl",
+    "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "n_cases": 20
+  },
+  "controlled_variables": [],
+  "success_thresholds": {},
+  "failure_thresholds": {},
+  "runner": {"command": "uv run python -m experiments.e1.run"},
+  "created_at": "2026-10-21T00:00:00Z",
+  "status": "declared"
+}

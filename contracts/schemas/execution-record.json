@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.execution-record:1.0.0-alpha.1",
+  "title": "VERGE Execution Record",
+  "description": "Telemetry for one capability execution in the sandboxed runtime, including the cost accounting VERGE's economic objective requires.",
+  "type": "object",
+  "required": [
+    "execution_id",
+    "capability_id",
+    "graph_ref",
+    "task_digest",
+    "input_digest",
+    "output_digest",
+    "status",
+    "duration_ms",
+    "cost",
+    "executed_at"
+  ],
+  "properties": {
+    "execution_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "graph_ref": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "task_digest": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "input_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "output_digest": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Null when status is not 'ok'."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "error", "timeout", "rejected"]
+    },
+    "error": {
+      "type": ["string", "null"],
+      "description": "Error class + message when status is not 'ok'."
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "cost": {
+      "type": "object",
+      "required": ["llm_calls", "llm_tokens_in", "llm_tokens_out", "cpu_ms"],
+      "properties": {
+        "llm_calls": {"type": "integer", "minimum": 0},
+        "llm_tokens_in": {"type": "integer", "minimum": 0},
+        "llm_tokens_out": {"type": "integer", "minimum": 0},
+        "cpu_ms": {"type": "number", "minimum": 0},
+        "usd_estimate": {"type": ["number", "null"], "minimum": 0}
+      },
+      "additionalProperties": false
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "backend": {"type": "string"},
+        "opset_version": {"type": "string"},
+        "limits": {"type": "object"}
+      }
+    },
+    "executed_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

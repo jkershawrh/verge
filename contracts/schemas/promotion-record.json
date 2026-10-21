@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.promotion-record:1.0.0-alpha.1",
+  "title": "VERGE Promotion Record",
+  "description": "Append-only lifecycle transition for a capability. Field shape is aligned with cascade.agent-promotion (agent_name/event_type/from_tier/to_tier/evidence/reason) extended with policy principal and status vocabulary for capabilities. A verified operation never automatically gains authority: every authorize/revoke transition names the policy or principal that decided it.",
+  "type": "object",
+  "required": [
+    "record_id",
+    "capability_id",
+    "event_type",
+    "from_status",
+    "to_status",
+    "evidence",
+    "reason",
+    "authority",
+    "recorded_at"
+  ],
+  "properties": {
+    "record_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": ["qualify", "authorize", "revoke", "expire", "reactivate"]
+    },
+    "from_status": {
+      "type": ["string", "null"],
+      "enum": ["candidate", "qualified", "authorized", "revoked", "expired", null]
+    },
+    "to_status": {
+      "type": "string",
+      "enum": ["candidate", "qualified", "authorized", "revoked", "expired"]
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["evidence_ids"],
+      "properties": {
+        "evidence_ids": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "description": "Verification evidence digests this transition rests on."
+        },
+        "policy_id": {
+          "type": ["string", "null"],
+          "description": "The versioned promotion policy evaluated."
+        },
+        "satisfied_gates": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Named gates that passed (e.g. 'static', 'type', 'property>=50-cases', 'differential-vs-reference')."
+        }
+      },
+      "additionalProperties": false
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable justification."
+    },
+    "authority": {
+      "type": "object",
+      "required": ["principal", "method"],
+      "properties": {
+        "principal": {
+          "type": "string",
+          "description": "Who decided: a policy id ('policy:default@1') or a human principal ('human:<name>')."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["policy-automatic", "human-approval"],
+          "description": "policy-automatic still requires all policy gates satisfied; human-approval names a person."
+        }
+      },
+      "additionalProperties": false
+    },
+    "recorded_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

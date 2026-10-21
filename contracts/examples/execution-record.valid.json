@@ -1,0 +1,24 @@
+{
+  "execution_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "capability_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "graph_ref": "3333333333333333333333333333333333333333333333333333333333333333",
+  "task_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "input_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "output_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "status": "ok",
+  "error": null,
+  "duration_ms": 0.42,
+  "cost": {
+    "llm_calls": 0,
+    "llm_tokens_in": 0,
+    "llm_tokens_out": 0,
+    "cpu_ms": 0.2,
+    "usd_estimate": 0.0
+  },
+  "runtime": {
+    "backend": "python-interpreter@1",
+    "opset_version": "1.0.0",
+    "limits": {"max_node_evaluations": 10000, "timeout_ms": 1000}
+  },
+  "executed_at": "2026-10-21T00:00:00Z"
+}

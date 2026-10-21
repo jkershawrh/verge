@@ -1,0 +1,27 @@
+{
+  "trace_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "model": {
+    "identity": "simulated:alpha@1.0.0",
+    "kind": "simulated"
+  },
+  "task_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "steps": [
+    {
+      "step_id": "s0",
+      "op": "map.get",
+      "inputs": {"map": {"ref": "input"}, "key": "emails"},
+      "config": {},
+      "produces": "emails"
+    },
+    {
+      "step_id": "s1",
+      "op": "list.map",
+      "inputs": {"list": {"ref": "$s0"}},
+      "config": {"op": "string.trim"},
+      "produces": "trimmed"
+    }
+  ],
+  "output_binding": {"ref": "$s1"},
+  "cost": {"llm_calls": 1, "llm_tokens_in": 812, "llm_tokens_out": 134},
+  "created_at": "2026-10-21T00:00:00Z"
+}

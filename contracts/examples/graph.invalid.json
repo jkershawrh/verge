@@ -1,0 +1,12 @@
+{
+  "ir_version": "1.0.0",
+  "opset_version": "1.0.0",
+  "nodes": [
+    {
+      "node_id": "Bad-ID",
+      "op": "map.get",
+      "inputs": {"map": {"ref": "input"}, "key": "emails"}
+    }
+  ],
+  "output_binding": {"ref": "$Bad-ID"}
+}

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.task:1.0.0-alpha.1",
+  "title": "VERGE Task",
+  "description": "A typed, versioned unit of work submitted to VERGE. The task carries its own acceptance criteria and provenance; the original objective is never rewritten.",
+  "type": "object",
+  "required": [
+    "task_id",
+    "task_type",
+    "contract_version",
+    "input",
+    "input_schema",
+    "output_schema",
+    "acceptance",
+    "provenance"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "description": "Unique task identifier (UUID v4 recommended)."
+    },
+    "task_type": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(\\.[a-z0-9_-]+)+$",
+      "description": "Semantic descriptor, e.g. 'data.string.normalize_email_list'. Dotted, lowercase."
+    },
+    "contract_version": {
+      "const": "1.0.0"
+    },
+    "input": {
+      "description": "Task payload. Must conform to input_schema. Any JSON value."
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "JSON Schema (draft 2020-12) the input must satisfy."
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "JSON Schema (draft 2020-12) the result must satisfy."
+    },
+    "acceptance": {
+      "type": "object",
+      "required": ["properties", "test_cases"],
+      "properties": {
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["description"],
+            "properties": {
+              "description": {
+                "type": "string",
+                "description": "Declarative property, e.g. 'output contains no uppercase characters'."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["schema", "invariant", "metamorphic", "differential"],
+                "description": "How the property can be checked."
+              },
+              "expression": {
+                "type": ["string", "null"],
+                "description": "Optional machine-checkable form; null means human-language only."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "test_cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["input"],
+            "properties": {
+              "name": {"type": "string"},
+              "input": {
+                "description": "Example input, must satisfy input_schema."
+              },
+              "expected": {
+                "description": "Optional expected output. Absent means the case is checked against properties only."
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["origin", "created_at"],
+      "properties": {
+        "origin": {
+          "type": "string",
+          "enum": ["user", "agent", "event", "test", "experiment"]
+        },
+        "tenant": {
+          "type": "string",
+          "default": "default"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "submitted_by_model": {
+          "type": ["string", "null"],
+          "description": "Identity+revision of the model that submitted this task, if any."
+        }
+      },
+      "additionalProperties": false
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["info", "low", "medium", "high", "critical"],
+      "default": "medium",
+      "description": "Maps 1:1 to Cascade severity for the L2 adapter."
+    }
+  },
+  "additionalProperties": false
+}

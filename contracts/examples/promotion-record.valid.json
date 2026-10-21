@@ -1,0 +1,20 @@
+{
+  "record_id": "9999999999999999999999999999999999999999999999999999999999999999",
+  "capability_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "event_type": "qualify",
+  "from_status": "candidate",
+  "to_status": "qualified",
+  "evidence": {
+    "evidence_ids": [
+      "7777777777777777777777777777777777777777777777777777777777777777"
+    ],
+    "policy_id": "policy:default@1",
+    "satisfied_gates": ["static", "property>=50-cases", "differential-vs-reference"]
+  },
+  "reason": "All default-policy gates satisfied on frozen verification run.",
+  "authority": {
+    "principal": "policy:default@1",
+    "method": "policy-automatic"
+  },
+  "recorded_at": "2026-10-21T00:00:00Z"
+}

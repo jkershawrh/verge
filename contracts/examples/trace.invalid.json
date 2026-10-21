@@ -1,0 +1,10 @@
+{
+  "trace_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "model": {
+    "identity": "simulated:alpha@1.0.0",
+    "kind": "real"
+  },
+  "task_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "steps": [],
+  "created_at": "2026-10-21T00:00:00Z"
+}

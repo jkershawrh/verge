@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.capability:1.0.0-alpha.1",
+  "title": "VERGE Capability Manifest",
+  "description": "Content-addressed record binding a capability's identity, contracts, semantics, dependencies, permissions, implementation, verification evidence, performance profile and authority state. Immutable once promoted; lifecycle changes are append-only promotion records.",
+  "type": "object",
+  "required": [
+    "capability_id",
+    "version",
+    "name",
+    "task_signature",
+    "input_schema",
+    "output_schema",
+    "semantics",
+    "dependencies",
+    "permissions",
+    "implementation",
+    "authority",
+    "provenance"
+  ],
+  "properties": {
+    "capability_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 content digest of the canonical capability body."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic version within the task_signature family."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_signature": {
+      "type": "object",
+      "required": ["task_type", "input_schema_digest", "output_schema_digest"],
+      "properties": {
+        "task_type": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(\\.[a-z0-9_-]+)+$"
+        },
+        "input_schema_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "output_schema_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Exact-lookup key. Semantic candidate retrieval is advisory only; similarity never proves equivalence."
+    },
+    "input_schema": {"type": "object"},
+    "output_schema": {"type": "object"},
+    "semantics": {
+      "type": "object",
+      "required": ["description", "preconditions", "postconditions"],
+      "properties": {
+        "description": {"type": "string"},
+        "preconditions": {"type": "array", "items": {"type": "string"}},
+        "postconditions": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "version"],
+        "properties": {
+          "name": {"type": "string"},
+          "version": {"type": "string"},
+          "digest": {"type": ["string", "null"]}
+        },
+        "additionalProperties": false
+      },
+      "description": "Environmental dependencies. MVP: empty — the pinned opset is built in."
+    },
+    "permissions": {
+      "type": "object",
+      "required": ["side_effects", "network", "filesystem"],
+      "properties": {
+        "side_effects": {
+          "enum": ["none"],
+          "description": "v1: only 'none' is registrable. Side-effecting capabilities require a future contract major version."
+        },
+        "network": {"const": false},
+        "filesystem": {"const": false}
+      },
+      "additionalProperties": false
+    },
+    "implementation": {
+      "type": "object",
+      "required": ["kind", "graph_ref", "opset_version", "implementation_digest"],
+      "properties": {
+        "kind": {"const": "graph"},
+        "graph_ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Digest of the canonical graph this capability executes."
+        },
+        "opset_version": {"type": "string"},
+        "implementation_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "verification": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["evidence_id", "kind", "verdict", "recorded_at"],
+        "properties": {
+          "evidence_id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "kind": {
+            "type": "string",
+            "enum": ["static", "type", "property", "differential", "metamorphic", "equivalence"]
+          },
+          "verdict": {"type": "string", "enum": ["pass", "fail"]},
+          "recorded_at": {"type": "string", "format": "date-time"}
+        },
+        "additionalProperties": false
+      },
+      "description": "Evidence references. Presence here is provenance, not authority — authority lives in promotion records."
+    },
+    "performance_profile": {
+      "type": ["object", "null"],
+      "properties": {
+        "samples": {"type": "integer", "minimum": 1},
+        "latency_ms_p50": {"type": "number", "minimum": 0},
+        "latency_ms_p95": {"type": "number", "minimum": 0},
+        "measured_at": {"type": "string", "format": "date-time"},
+        "workload_digest": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "authority": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["candidate", "qualified", "authorized", "revoked", "expired"]
+        },
+        "promotion_events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event_type", "recorded_at"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["qualify", "authorize", "revoke", "expire", "reactivate"]
+              },
+              "recorded_at": {"type": "string", "format": "date-time"},
+              "record_ref": {"type": ["string", "null"]}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["created_by", "created_at"],
+      "properties": {
+        "created_by": {
+          "type": "string",
+          "description": "Model/agent identity that first proposed this capability."
+        },
+        "created_at": {"type": "string", "format": "date-time"},
+        "trace_ref": {"type": ["string", "null"]},
+        "experiment_id": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

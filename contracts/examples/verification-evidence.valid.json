@@ -1,0 +1,31 @@
+{
+  "evidence_id": "7777777777777777777777777777777777777777777777777777777777777777",
+  "capability_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "graph_ref": "3333333333333333333333333333333333333333333333333333333333333333",
+  "kind": "property",
+  "verdict": "pass",
+  "cases": {
+    "count": 200,
+    "seed": 42,
+    "generator": "seeded-email-generator@1"
+  },
+  "outcome": {
+    "passed": 200,
+    "failed": 0,
+    "errors": 0,
+    "failure_examples": []
+  },
+  "verifier": {
+    "identity": "verge.verification:property-runner",
+    "kind": "unit-test",
+    "independence_claim": "Same test process as implementation; independent only in module ownership, not process."
+  },
+  "claim_scope": "Empirical property agreement on 200 seeded cases within the generator distribution; not a formal proof; no claims outside the tested distribution.",
+  "artifacts": [
+    {
+      "path": "experiments/e2/results/cases.jsonl",
+      "sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+    }
+  ],
+  "created_at": "2026-10-21T00:00:00Z"
+}

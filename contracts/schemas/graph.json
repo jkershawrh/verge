@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.graph:1.0.0-alpha.1",
+  "title": "VERGE Computational Graph",
+  "description": "Typed dataflow graph IR. Pure deterministic operations only in v1. Nodes reference each other's single output or paths into the task input. Structural validity (port names, types, acyclicity) is enforced by the static validator, not this schema.",
+  "type": "object",
+  "required": ["ir_version", "opset_version", "nodes", "output_binding"],
+  "properties": {
+    "ir_version": {
+      "const": "1.0.0"
+    },
+    "opset_version": {
+      "type": "string",
+      "description": "Pinned version of the closed op registry this graph executes against."
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["node_id", "op", "inputs"],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "Node identifier, unique within the graph."
+          },
+          "op": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)+$",
+            "description": "Op name from the pinned opset (e.g. 'string.to_lower')."
+          },
+          "inputs": {
+            "type": "object",
+            "description": "Named input ports. Port names are validated against the op signature by the static validator.",
+            "additionalProperties": {"$ref": "#/definitions/port_value"}
+          },
+          "config": {
+            "type": "object",
+            "description": "Op-specific static configuration (e.g. higher-order op element op)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "output_binding": {
+      "$ref": "#/definitions/output_binding"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "reference": {
+      "type": "string",
+      "pattern": "^(input(\\.[A-Za-z0-9_-]+)*|\\$[a-z][a-z0-9_]*)$",
+      "description": "'input' or a dotted path into the task input, or '$<node_id>' referencing a node output."
+    },
+    "port_value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ref"],
+          "properties": {
+            "ref": {"$ref": "#/definitions/reference"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["literal"],
+          "properties": {
+            "literal": {
+              "description": "Composite literal value (arrays/objects must use this wrapper)."
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": ["string", "number", "boolean", "null"],
+          "description": "Scalar literal."
+        }
+      ]
+    },
+    "output_binding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ref"],
+          "properties": {
+            "ref": {"$ref": "#/definitions/reference"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "array",
+          "items": {"$ref": "#/definitions/output_binding"}
+        },
+        {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/definitions/output_binding"},
+          "not": {"required": ["ref"]},
+          "description": "Object assembly: each field is itself an output binding."
+        },
+        {
+          "type": ["string", "number", "boolean", "null"]
+        }
+      ]
+    }
+  }
+}

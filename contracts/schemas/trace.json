@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.trace:1.0.0-alpha.1",
+  "title": "VERGE Solution Trace",
+  "description": "Structured trajectory of how a backend solved a task — the input to the trace-to-graph compiler. Captures model identity, steps, and cost. Backend-agnostic: any LLM adapter must emit this shape.",
+  "type": "object",
+  "required": ["trace_id", "model", "task_digest", "steps", "created_at"],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "model": {
+      "type": "object",
+      "required": ["identity", "kind"],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "description": "Model identity+revision, e.g. 'simulated:alpha@1.0.0' or 'anthropic:claude-x@2026-01'."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["simulated", "real-api"],
+          "description": "Honesty marker: simulated backends are deterministic test doubles, not independent models."
+        }
+      },
+      "additionalProperties": false
+    },
+    "task_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["step_id", "op", "inputs"],
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "op": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)+$",
+            "description": "The op the model chose for this step."
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": {"$ref": "#/definitions/port_value"}
+          },
+          "config": {"type": "object"},
+          "produces": {
+            "type": "string",
+            "description": "Name of the value this step produces (binding for later steps)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "output_binding": {
+      "description": "How the final output is assembled from step products. Same shape as graph output_binding."
+    },
+    "cost": {
+      "type": "object",
+      "properties": {
+        "llm_calls": {"type": "integer", "minimum": 0},
+        "llm_tokens_in": {"type": "integer", "minimum": 0},
+        "llm_tokens_out": {"type": "integer", "minimum": 0}
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "reference": {
+      "type": "string",
+      "pattern": "^(input(\\.[A-Za-z0-9_-]+)*|\\$[a-z][a-z0-9_]*)$"
+    },
+    "port_value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["ref"],
+          "properties": {
+            "ref": {"$ref": "#/definitions/reference"}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["literal"],
+          "properties": {
+            "literal": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": ["string", "number", "boolean", "null"]
+        }
+      ]
+    }
+  }
+}

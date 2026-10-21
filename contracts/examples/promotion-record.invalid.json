@@ -1,0 +1,11 @@
+{
+  "record_id": "9999999999999999999999999999999999999999999999999999999999999999",
+  "capability_id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "event_type": "authorize",
+  "from_status": "qualified",
+  "to_status": "omnipotent",
+  "evidence": {"evidence_ids": []},
+  "reason": "invalid transition target",
+  "authority": {"principal": "policy:default@1", "method": "policy-automatic"},
+  "recorded_at": "2026-10-21T00:00:00Z"
+}

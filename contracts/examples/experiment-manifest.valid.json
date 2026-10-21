@@ -1,0 +1,19 @@
+{
+  "experiment_id": "e1-cross-model-agreement",
+  "hypothesis": "Two independent backends produce canonical graphs that agree behaviorally on frozen tasks more often than direct source-code generation agrees syntactically.",
+  "baselines": ["direct-codegen"],
+  "frozen_dataset": {
+    "path": "experiments/e1/dataset.jsonl",
+    "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "n_cases": 20
+  },
+  "controlled_variables": ["opset_version", "task_set", "verification_policy"],
+  "success_thresholds": {"behavioral_equivalence_rate": 0.9},
+  "failure_thresholds": {"execution_error_rate": 0.05},
+  "runner": {
+    "command": "uv run python -m experiments.e1.run",
+    "entry": null
+  },
+  "created_at": "2026-10-21T00:00:00Z",
+  "status": "declared"
+}

@@ -1,0 +1,24 @@
+{
+  "ir_version": "1.0.0",
+  "opset_version": "1.0.0",
+  "nodes": [
+    {
+      "node_id": "n0",
+      "op": "map.get",
+      "inputs": {"map": {"ref": "input"}, "key": "emails"}
+    },
+    {
+      "node_id": "n1",
+      "op": "list.map",
+      "inputs": {"list": {"ref": "$n0"}},
+      "config": {"op": "string.trim"}
+    },
+    {
+      "node_id": "n2",
+      "op": "list.map",
+      "inputs": {"list": {"ref": "$n1"}},
+      "config": {"op": "string.to_lower"}
+    }
+  ],
+  "output_binding": {"normalized": {"ref": "$n2"}}
+}

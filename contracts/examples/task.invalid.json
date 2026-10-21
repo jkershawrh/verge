@@ -1,0 +1,12 @@
+{
+  "task_id": "0f2f6d5a-1e4b-4c8f-9a2c-3b6d8e1a4f70",
+  "task_type": "data.string.normalize_email_list",
+  "contract_version": "1.0.0",
+  "input": {"emails": ["  Alice@Example.COM "]},
+  "input_schema": {"type": "object"},
+  "output_schema": {"type": "object"},
+  "provenance": {
+    "origin": "user",
+    "created_at": "2026-10-21T00:00:00Z"
+  }
+}

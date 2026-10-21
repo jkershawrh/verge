@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.experiment:1.0.0-alpha.1",
+  "title": "VERGE Experiment Manifest",
+  "description": "Frozen, reproducible experiment definition. Every experiment must declare its hypothesis, baselines, frozen dataset, thresholds and runner before any candidate is measured (EDD).",
+  "type": "object",
+  "required": [
+    "experiment_id",
+    "hypothesis",
+    "baselines",
+    "frozen_dataset",
+    "controlled_variables",
+    "success_thresholds",
+    "failure_thresholds",
+    "runner",
+    "created_at",
+    "status"
+  ],
+  "properties": {
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "Immutable identifier, e.g. 'e1-cross-model-agreement'."
+    },
+    "hypothesis": {
+      "type": "string",
+      "description": "Falsifiable statement."
+    },
+    "baselines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string"}
+    },
+    "frozen_dataset": {
+      "type": "object",
+      "required": ["path", "sha256", "n_cases"],
+      "properties": {
+        "path": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "n_cases": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    },
+    "controlled_variables": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "success_thresholds": {
+      "type": "object",
+      "description": "Named measurable thresholds; empty object means none declared (which is itself a red flag).",
+      "additionalProperties": {"type": ["number", "string", "boolean"]}
+    },
+    "failure_thresholds": {
+      "type": "object",
+      "additionalProperties": {"type": ["number", "string", "boolean"]}
+    },
+    "runner": {
+      "type": "object",
+      "required": ["command"],
+      "properties": {
+        "command": {"type": "string"},
+        "entry": {"type": ["string", "null"]}
+      },
+      "additionalProperties": false
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "status": {
+      "type": "string",
+      "enum": ["declared", "running", "complete", "failed", "blocked"]
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.verification-evidence:1.0.0-alpha.1",
+  "title": "VERGE Verification Evidence",
+  "description": "Immutable record of one verification activity against a specific graph. Records what was actually checked, how, with what outcome, and — critically — what the evidence does NOT establish.",
+  "type": "object",
+  "required": [
+    "evidence_id",
+    "capability_id",
+    "graph_ref",
+    "kind",
+    "verdict",
+    "cases",
+    "outcome",
+    "verifier",
+    "claim_scope",
+    "created_at"
+  ],
+  "properties": {
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 digest of the canonical evidence body."
+    },
+    "capability_id": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Null when evidence is produced before registry admission."
+    },
+    "graph_ref": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["static", "type", "property", "differential", "metamorphic", "equivalence"]
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "fail"]
+    },
+    "cases": {
+      "type": "object",
+      "required": ["count", "seed"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "seed": {"type": ["integer", "null"]},
+        "generator": {
+          "type": "string",
+          "description": "How inputs were generated (e.g. 'hypothesis', 'task.test_cases', 'frozen_dataset:<digest>')."
+        }
+      },
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["passed", "failed", "errors"],
+      "properties": {
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0},
+        "errors": {"type": "integer", "minimum": 0},
+        "failure_examples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "case": {"description": "The failing input."},
+              "reason": {"type": "string"}
+            }
+          },
+          "description": "Bounded set of failure examples (max 10)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "verifier": {
+      "type": "object",
+      "required": ["identity", "kind", "independence_claim"],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "description": "Who/what ran the verification."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["unit-test", "independent-agent", "human"]
+        },
+        "independence_claim": {
+          "type": "string",
+          "description": "Explicit statement of independence (or its limits) from the implementation author."
+        }
+      },
+      "additionalProperties": false
+    },
+    "claim_scope": {
+      "type": "string",
+      "description": "REQUIRED honesty field: what this evidence establishes and what it does not. E.g. 'Empirical property agreement on 200 generated cases within the tested input distribution; not a formal equivalence proof; no claims outside the generator distribution.'"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": {
+          "path": {"type": "string"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"}
+  },
+  "additionalProperties": false
+}

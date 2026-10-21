@@ -1,0 +1,18 @@
+{
+  "manifest_version": "1.0.0",
+  "compatibility": {
+    "stable": "Within a major version, producers may add optional fields; consumers must ignore unknown fields.",
+    "alpha": "May change before promotion to stable; every artifact must declare its exact version.",
+    "breaking_change": "Requires a new major contract version and a migration note in DECISION_LOG.md."
+  },
+  "contracts": [
+    {"id": "verge.task", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/task.json"},
+    {"id": "verge.graph", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/graph.json"},
+    {"id": "verge.capability", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/capability-manifest.json"},
+    {"id": "verge.verification-evidence", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/verification-evidence.json"},
+    {"id": "verge.promotion-record", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/promotion-record.json"},
+    {"id": "verge.execution-record", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/execution-record.json"},
+    {"id": "verge.trace", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/trace.json"},
+    {"id": "verge.experiment", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/experiment-manifest.json"}
+  ]
+}
