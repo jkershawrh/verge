@@ -14,6 +14,9 @@ dev = [
     "hypothesis>=6.100",
     # Real Cascade integration for the L2 adapter (pinned public commit; Apache-2.0).
     "cascade-compression @ git+https://github.com/jkershawrh/cascade-compression@3efd16e",
+    # ARE ledger anchoring (R-07): gRPC client for are-immutable-ledger.
+    "grpcio>=1.60",
+    "protobuf>=4.25",
 ]
 
 [build-system]

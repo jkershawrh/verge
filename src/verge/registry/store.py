@@ -99,7 +99,7 @@ class CapabilityRegistry:
     - ``root/ledger/promotion.jsonl`` — hash-chained promotion records
     """
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, ledger=None):
         self.root = Path(root)
         self.capabilities_dir = self.root / "capabilities"
         self.graphs_dir = self.root / "graphs"
@@ -112,7 +112,12 @@ class CapabilityRegistry:
             self.ledger_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
-        self.ledger = HashChainLedger(self.ledger_dir / "promotion.jsonl")
+        # R-07 anchor point: inject an AreLedger to back the promotion
+        # chain with are-immutable-ledger (Postgres, role-verified
+        # no-UPDATE/DELETE); default remains the local JSONL chain.
+        self.ledger = ledger or HashChainLedger(
+            self.ledger_dir / "promotion.jsonl"
+        )
 
     # -- admission ---------------------------------------------------------
 
