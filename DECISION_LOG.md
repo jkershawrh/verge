@@ -149,6 +149,34 @@ minimal program, first attempt, 3s, 1583+234 tokens). The OpenAI-compat
 transport (`verge.backends.openai_compat`) is endpoint-agnostic — the same
 backend targets vLLM/KServe on Folsom when access is sorted.
 
+## D-016 — 2026-10-21 — Opset v1.2: composed element operations
+
+E13 measured the difficulty frontier: D1 (lexical) clearable, D2
+(structural) and D3 (conditional) blocked by the composed-element-ops gap.
+The v1.2 design adds three bounded features, each verifiable:
+
+1. **Per-op configs in element chains**: `list.map` config `{"ops": [...]}`
+   extended from name-only to `{"op": <name>, "config": {...}}?` per stage.
+   Unlocks D2 (chained map.get with different keys per stage).
+
+2. **Composed filter predicates**: `list.filter` accepts the same chain
+   form; the final op's output must be boolean (statically checked).
+   Unlocks filter-by-field scenarios.
+
+3. **`logic.case` op**: multi-way threshold mapping —
+   `logic.case(value, config={"cases": [{"gte": N, "then": V}, ...],
+   "default": D})`. Deterministic, first-match semantics. Unlocks D3.
+
+Deliberately EXCLUDED from v1.2: recursion/tree traversal (D4 — requires
+a v2 side-effect-class design), multi-list zip (D4-class), arbitrary
+nested composition (the verification tractability boundary).
+
+Verification impact: each chain element validates against its op
+signature + config shape; logic.case is property-testable (threshold
+boundaries, empty cases, single case); the closed-world guarantee is
+preserved (no new op families, only composition of existing ops + one
+new bounded op).
+
 ## D-010 — 2026-10-21 — Ledger is source of truth; manifests are projections
 
 Authority state lives in the append-only promotion ledger; capability
