@@ -4,8 +4,9 @@ Public surface (other agents build against these):
 
 - :mod:`verge.runtime.opset` — ``OPSET_VERSION``,
   ``SUPPORTED_OPSET_VERSIONS``, ``OpError``, ``list_ops``,
-  ``op_signature``, ``evaluate_op``: the closed pure-op registry (v1.1.0,
-  additive over v1.0.0 — chained ``list.map`` configs).
+  ``op_signature``, ``evaluate_op``: the closed pure-op registry (v1.2.0,
+  additive over v1.0.0/v1.1.0 — chained ``list.map``/``list.filter``
+  configs with per-stage configs, and the ``logic.case`` op).
 - :mod:`verge.runtime.interpreter` — ``ExecutionLimits``,
   ``ExecutionOutcome``, ``execute_graph``: structural pre-validation plus
   lazy, memoized, resource-bounded evaluation.

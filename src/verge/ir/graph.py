@@ -28,8 +28,17 @@ Checks performed:
    ``{"inputs": {port: type}, "output": type}`` with type names
    ``any/string/number/boolean/null/list/map``): unknown ops, missing/extra
    input ports, shallow type mismatches, higher-order ``list.map`` /
-   ``list.filter`` config shape (``{"op": <known op>, "config": {...}?}``)
-   and boolean-compatibility of ``list.filter`` element ops.
+   ``list.filter`` config shape — both the v1.0.0 single-op form
+   ``{"op": <known op>, "config": {...}?}`` and the chain form
+   ``{"ops": [<op name> | {"op": <known op>, "config": {...}?}, ...]}``
+   (per-stage configs; ``list.filter`` chains must end in a
+   boolean-compatible op), signature validation of chain entries
+   (element-port conflicts, unbound ports), and opset feature floors:
+   a graph whose ``opset_version`` pin predates a feature it uses
+   (chained ``list.map`` needs 1.1.0; chained ``list.filter`` and
+   ``logic.case`` need 1.2.0) is reported as invalid. Pins that do not
+   parse as ``x.y.z`` are not floor-compared here — the runtime's
+   supported-version gate owns rejecting them.
 4. ``input.*`` path resolution when ``input_schema`` is provided (shallow
    walk through explicit ``properties``; unsupported schema constructs
    compose as ``any`` rather than guessing).
@@ -283,17 +292,178 @@ def _signature_is_wellformed(signature) -> bool:
     return signature.get("output", "any") in _TYPE_NAMES
 
 
-def _higher_order_config_errors(nid, op, config, signatures) -> list[str]:
+def _version_tuple(version) -> tuple[int, ...] | None:
+    """Parse an ``x.y.z`` version string into a comparable tuple (or None)."""
+    if not isinstance(version, str):
+        return None
+    parts = version.split(".")
+    if not parts or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def _feature_floor(op, config) -> tuple[str, str] | None:
+    """(feature description, minimum opset version) for post-v1.0.0 features.
+
+    Mirrors the runtime's feature floors (interpreter pin honesty): chained
+    ``list.map`` configs were a v1.1.0 feature; chained ``list.filter``
+    configs and the ``logic.case`` op are v1.2.0 features. None means the
+    op/config combination is legal under every supported pin.
+    """
+    if op == "logic.case":
+        return ("op 'logic.case'", "1.2.0")
+    if isinstance(config, dict) and "ops" in config:
+        if op == "list.map":
+            return ("chained list.map config", "1.1.0")
+        if op == "list.filter":
+            return ("chained list.filter config", "1.2.0")
+    return None
+
+
+def _floor_errors(label, floor, opset_version) -> list[str]:
+    """Pin-honesty errors for one feature floor; empty when the pin covers it."""
+    description, minimum = floor
+    pin = _version_tuple(opset_version)
+    if pin is None:
+        # Unparseable/absent pin: not floor-comparable here; the runtime's
+        # supported-version gate owns rejecting unknown pins.
+        return []
+    if pin < _version_tuple(minimum):
+        return [
+            f"{label}: {description} requires opset_version '{minimum}' "
+            f"(graph pins '{opset_version}')"
+        ]
+    return []
+
+
+_ENTRY_SHAPE = "{'op': <known op>, 'config': {...}?}"
+
+
+def _entry_binding_errors(where, element_op, signature, inner) -> list[str]:
+    """Signature-aware checks for one chain entry (v1.2, D-016).
+
+    The stage's element binds to the entry op's FIRST declared port; the
+    stage config must not claim that port and must bind every remaining
+    declared port. Requires a wellformed signature.
+    """
+    errors: list[str] = []
+    ports = list(signature.get("inputs") or {})
+    if not ports:
+        return errors
+    element_port = ports[0]
+    remaining = ports[1:]
+    if isinstance(inner, dict):
+        if element_port in inner:
+            errors.append(
+                f"{where}: config key '{element_port}' conflicts with the "
+                f"element port of '{element_op}'"
+            )
+        unbound = [port for port in remaining if port not in inner]
+    else:
+        unbound = list(remaining)
+    if unbound:
+        errors.append(
+            f"{where}: '{element_op}' has no binding for input port(s) "
+            f"{', '.join(repr(port) for port in unbound)}"
+        )
+    return errors
+
+
+def _chain_config_errors(nid, op, config, signatures, opset_version) -> list[str]:
+    """Validate a chain-form higher-order config ``{"ops": [...]}`` (v1.2).
+
+    Entries are op names or ``{"op": ..., "config": {...}?}`` objects. For
+    ``list.filter`` chains the FINAL entry's op must be boolean-compatible
+    (declared output ``boolean`` or ``any``). Entry feature floors are
+    checked one level deep (e.g. a ``logic.case`` stage under a pre-1.2.0
+    pin); deeper nesting is the runtime's job.
+    """
     label = f"node '{nid}' (op '{op}')"
-    shape = '{"op": <known op>, "config": {...}?}'
+    chain_shape = '{"ops": [<op name> | {"op": <known op>, "config": {...}?}, ...]}'
+    errors: list[str] = []
+    if "op" in config:
+        errors.append(f"{label}: config cannot mix 'op' and 'ops'")
+    extra = sorted(set(config) - {"ops"})
+    if extra:
+        errors.append(
+            f"{label}: config must be {chain_shape} — unexpected keys: {', '.join(extra)}"
+        )
+    entries = config["ops"]
+    if not isinstance(entries, list) or not entries:
+        errors.append(
+            f"{label}: config['ops'] must be a non-empty list of element-op entries"
+        )
+        return errors
+    final_op = None
+    last = len(entries) - 1
+    for index, entry in enumerate(entries):
+        where = f"{label} chain entry {index}"
+        if isinstance(entry, str):
+            element_op, inner = entry, None
+        elif isinstance(entry, dict):
+            entry_extra = sorted(set(entry) - {"op", "config"})
+            if entry_extra:
+                errors.append(
+                    f"{where}: entry must be an op name or {_ENTRY_SHAPE} — "
+                    f"unexpected keys: {', '.join(entry_extra)}"
+                )
+                continue
+            if "op" not in entry:
+                errors.append(f"{where}: entry must be {_ENTRY_SHAPE} — 'op' is missing")
+                continue
+            element_op = entry["op"]
+            if not isinstance(element_op, str):
+                errors.append(f"{where}: entry 'op' must be a known op name")
+                continue
+            inner = entry.get("config")
+            if inner is not None and not isinstance(inner, dict):
+                errors.append(f"{where}: entry 'config' must be an object")
+                continue
+        else:
+            errors.append(
+                f"{where}: entry must be an op name or {_ENTRY_SHAPE}, "
+                f"got {_json_type_of(entry)}"
+            )
+            continue
+        if element_op not in signatures:
+            errors.append(f"{where}: unknown element op '{element_op}'")
+            continue
+        signature = signatures.get(element_op)
+        if isinstance(signature, dict) and _signature_is_wellformed(signature):
+            errors.extend(_entry_binding_errors(where, element_op, signature, inner))
+        floor = _feature_floor(element_op, inner)
+        if floor is not None:
+            errors.extend(_floor_errors(f"node '{nid}' chain entry {index}", floor, opset_version))
+        if index == last:
+            final_op = element_op
+    if op == "list.filter" and final_op is not None:
+        signature = signatures.get(final_op)
+        output = signature.get("output", "any") if isinstance(signature, dict) else "any"
+        if output not in ("boolean", "any"):
+            errors.append(
+                f"{label}: list.filter chain's final op '{final_op}' must be "
+                f"boolean-compatible, but its output type is '{output}'"
+            )
+    return errors
+
+
+def _higher_order_config_errors(nid, op, config, signatures, opset_version) -> list[str]:
+    label = f"node '{nid}' (op '{op}')"
+    single_shape = '{"op": <known op>, "config": {...}?}'
+    chain_shape = '{"ops": [<op name> | {"op": <known op>, "config": {...}?}, ...]}'
     errors: list[str] = []
     if not isinstance(config, dict) or not config:
-        errors.append(f"{label}: config must be {shape} — element op is missing")
+        errors.append(
+            f"{label}: config must be {single_shape} or {chain_shape} — "
+            f"element op is missing"
+        )
         return errors
+    if "ops" in config:
+        return _chain_config_errors(nid, op, config, signatures, opset_version)
     extra = sorted(set(config) - {"op", "config"})
     if extra:
         errors.append(
-            f"{label}: config must be {shape} — unexpected keys: {', '.join(extra)}"
+            f"{label}: config must be {single_shape} — unexpected keys: {', '.join(extra)}"
         )
     element_op = config.get("op")
     if not isinstance(element_op, str):
@@ -317,7 +487,7 @@ def _higher_order_config_errors(nid, op, config, signatures) -> list[str]:
     return errors
 
 
-def _opset_errors(node_entries, signatures, input_schema) -> list[str]:
+def _opset_errors(node_entries, signatures, input_schema, opset_version) -> list[str]:
     errors: list[str] = []
     output_types: dict[str, str] = {}
 
@@ -357,8 +527,14 @@ def _opset_errors(node_entries, signatures, input_schema) -> list[str]:
                     f"node '{nid}' (op '{op}'): input port '{port}' expects type "
                     f"'{expected}', got '{actual}' ({provenance})"
                 )
+        config = node.get("config")
+        floor = _feature_floor(op, config)
+        if floor is not None:
+            errors.extend(_floor_errors(f"node '{nid}'", floor, opset_version))
         if op in _HIGHER_ORDER_OPS:
-            errors.extend(_higher_order_config_errors(nid, op, node.get("config"), signatures))
+            errors.extend(
+                _higher_order_config_errors(nid, op, config, signatures, opset_version)
+            )
     return errors
 
 
@@ -378,7 +554,9 @@ def validate_graph(
     Never raises for semantic problems (cycles are reported as strings).
     When ``opset_signatures`` is None, op/port/type checks are skipped and
     only structure is checked; when ``input_schema`` is None, ``input.*``
-    paths are accepted as-is.
+    paths are accepted as-is. With signatures, higher-order config forms
+    (single-op and chained) and opset feature floors are also checked
+    against the graph's own ``opset_version`` pin.
     """
     errors: list[str] = []
     errors.extend(validation_errors(graph, GRAPH_CONTRACT_ID))
@@ -444,7 +622,11 @@ def validate_graph(
         errors.append("cycle: " + " -> ".join(cycle))
 
     if opset_signatures is not None:
-        errors.extend(_opset_errors(node_entries, opset_signatures, input_schema))
+        errors.extend(
+            _opset_errors(
+                node_entries, opset_signatures, input_schema, graph.get("opset_version")
+            )
+        )
 
     return errors
 

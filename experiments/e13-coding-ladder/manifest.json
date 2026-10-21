@@ -1,23 +1,32 @@
 {
+  "baselines": [
+    "D1 admission rate (the level the current opset trivially supports)"
+  ],
+  "controlled_variables": [
+    "opset_version",
+    "prompt_template v3",
+    "temperature=0",
+    "probe set = adversarial+seeded",
+    "proposer set",
+    "repair_rounds=1"
+  ],
+  "created_at": "2026-10-21T00:00:00Z",
   "experiment_id": "e13-coding-ladder",
-  "hypothesis": "On a graded ladder of synthetic coding-shaped tasks (D1 lexical → D2 structural → D3 conditional rules → D4 tree transforms → D5 code rendering), proposer validity stays high while COMPILATION and VERIFICATION admission degrade with difficulty — the binding barrier migrates from proposer format-ability to opset composition limits, and graph size grows with level; the difficulty frontier is mapped per proposer and per barrier.",
-  "baselines": ["D1 admission rate (the level the current opset trivially supports)"],
-  "frozen_dataset": {
-    "path": "generated-at-run (deterministic ladder: 5 levels x 4 tasks, fixed seeds)",
-    "sha256": "ladder spec digest computed at run",
-    "n_cases": 20
-  },
-  "controlled_variables": ["opset_version", "prompt_template v3", "temperature=0", "probe set = adversarial+seeded", "proposer set", "repair_rounds=1"],
-  "success_thresholds": {
-    "per_level_admission_reported": true,
-    "barrier_migration_identified": true,
-    "graph_size_vs_level_reported": true
-  },
   "failure_thresholds": {},
+  "frozen_dataset": {
+    "n_cases": 20,
+    "path": "generated-at-run (deterministic ladder: 5 levels x 4 tasks, fixed seeds)",
+    "sha256": "ladder spec digest computed at run"
+  },
+  "hypothesis": "On a graded ladder of synthetic coding-shaped tasks (D1 lexical \u2192 D2 structural \u2192 D3 conditional rules \u2192 D4 tree transforms \u2192 D5 code rendering), proposer validity stays high while COMPILATION and VERIFICATION admission degrade with difficulty \u2014 the binding barrier migrates from proposer format-ability to opset composition limits, and graph size grows with level; the difficulty frontier is mapped per proposer and per barrier.",
   "runner": {
     "command": "uv run python -m experiments.e13_coding_ladder.run",
     "entry": null
   },
-  "created_at": "2026-10-21T00:00:00Z",
-  "status": "declared"
+  "status": "complete",
+  "success_thresholds": {
+    "barrier_migration_identified": true,
+    "graph_size_vs_level_reported": true,
+    "per_level_admission_reported": true
+  }
 }

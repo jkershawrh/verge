@@ -17,13 +17,16 @@ Guarantees:
   port, dangling reference, cycles) happens before any evaluation and
   always yields ``status='error'`` with zero node evaluations.
 - The runtime executes every opset version it declares support for
-  (opset v1.1.0 is additive over v1.0.0); a graph pinned to a version
-  outside that set is rejected structurally. Chained ``list.map`` configs
-  are a v1.1.0 feature: a graph pinned ``"1.0.0"`` that uses one is
-  rejected structurally (the pin is honest provenance, not decoration —
-  best-effort at the top-level node configs; deeply nested chain configs
-  still fail evaluation-time config validation on any runtime that does
-  not support them).
+  (opset v1.2.0 is additive over v1.1.0 and v1.0.0); a graph pinned to a
+  version outside that set is rejected structurally. Feature floors keep
+  the pin honest provenance, not decoration: chained ``list.map`` configs
+  require a ``"1.1.0"``-or-newer pin, while chained ``list.filter``
+  configs and the ``logic.case`` op require ``"1.2.0"`` (under the older
+  runtimes those were evaluation-time errors, so the floors reject nothing
+  that was previously legal). Floors are checked at top-level node configs
+  and one level into chain entries; deeper nesting still fails
+  evaluation-time config validation on any runtime that does not support
+  it.
 - Evaluation is lazy (driven by ``output_binding``) and memoized; a node
   referenced N times evaluates once. ``logic.select`` is EAGER: both input
   branches are resolved — and counted — before the op chooses one.
@@ -196,6 +199,39 @@ def _alias_for(spec, canonical_port: str) -> str | None:
     return None
 
 
+def _version_tuple(version: Any) -> tuple[int, ...] | None:
+    """Parse an ``x.y.z`` version string into a comparable tuple.
+
+    Returns None for anything unparseable (the opset-support gate, which
+    runs first, has already rejected unknown pins by then; None here just
+    means "cannot floor-compare", deferring to that gate).
+    """
+    if not isinstance(version, str):
+        return None
+    parts = version.split(".")
+    if not parts or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def _feature_floor(op: Any, config: Any) -> tuple[str, str] | None:
+    """(feature description, minimum opset version) for post-v1.0.0 features.
+
+    None means the op/config combination is legal under every supported
+    opset pin. The floors mirror what older runtimes rejected: chained
+    ``list.map`` configs were a v1.1.0 feature; chained ``list.filter``
+    configs and the ``logic.case`` op are v1.2.0 features.
+    """
+    if op == "logic.case":
+        return ("op 'logic.case'", "1.2.0")
+    if isinstance(config, dict) and "ops" in config:
+        if op == "list.map":
+            return ("chained list.map config", "1.1.0")
+        if op == "list.filter":
+            return ("chained list.filter config", "1.2.0")
+    return None
+
+
 def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[str, ...]]]:
     """Full structural validation; returns (node map, dependency edges)."""
     if not isinstance(graph, dict):
@@ -218,6 +254,10 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
     nodes = graph["nodes"]
     if not isinstance(nodes, list):
         raise OpError("structural", "graph.nodes must be an array")
+    # The pin is pre-validated against SUPPORTED_OPSET_VERSIONS above, so it
+    # always parses; the None guard keeps the floor checks total anyway.
+    pin = graph["opset_version"]
+    pin_tuple = _version_tuple(pin)
     node_map: dict[str, dict] = {}
     for node in nodes:
         if not isinstance(node, dict):
@@ -245,20 +285,41 @@ def _validate_structure(graph: Any) -> tuple[dict[str, dict], dict[str, tuple[st
         config = node.get("config", {})
         if not isinstance(config, dict):
             raise OpError("structural", f"node '{nid}': config must be an object")
-        if (
-            graph["opset_version"] == "1.0.0"
-            and op == "list.map"
-            and "ops" in config
-        ):
-            # Pin honesty: the chained config is a v1.1.0 feature; a graph
-            # pinned "1.0.0" must not use it. (Under pure v1.0.0 rules such a
-            # config was always an evaluation-time error, so this rejects
-            # nothing that was previously legal.)
-            raise OpError(
-                "structural",
-                f"node '{nid}': chained list.map config requires opset_version "
-                f"'1.1.0' (graph pins '1.0.0')",
-            )
+        # Pin honesty (feature floors): reject nothing that was legal under
+        # the pinned runtime, but refuse pins that predate a used feature.
+        feature = _feature_floor(op, config)
+        if feature is not None:
+            description, minimum = feature
+            if pin_tuple is not None and pin_tuple < _version_tuple(minimum):
+                raise OpError(
+                    "structural",
+                    f"node '{nid}': {description} requires opset_version "
+                    f"'{minimum}' (graph pins '{pin}')",
+                )
+        # One level into chain entries: an entry op that is itself a newer
+        # feature (e.g. logic.case as a map-chain stage) must not run under
+        # an older pin. Deeper nesting is evaluation-time validated.
+        entries = config.get("ops")
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, str):
+                    entry_op, entry_config = entry, None
+                elif isinstance(entry, dict):
+                    entry_op = entry.get("op")
+                    entry_config = entry.get("config")
+                else:
+                    continue
+                entry_feature = _feature_floor(entry_op, entry_config)
+                if entry_feature is None:
+                    continue
+                entry_description, entry_minimum = entry_feature
+                if pin_tuple is not None and pin_tuple < _version_tuple(entry_minimum):
+                    raise OpError(
+                        "structural",
+                        f"node '{nid}': chain entry {entry_description} "
+                        f"requires opset_version '{entry_minimum}' "
+                        f"(graph pins '{pin}')",
+                    )
         node_map[nid] = node
 
     deps: dict[str, tuple[str, ...]] = {}
