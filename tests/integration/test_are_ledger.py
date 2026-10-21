@@ -8,6 +8,7 @@ hermetic default; this test proves the ANCHORED mode when available.
 
 import json
 import socket
+import uuid
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,10 @@ GOLDEN_GRAPH = json.loads(
     (Path(__file__).resolve().parents[2]
      / "contracts" / "examples" / "graph.valid.json").read_text()
 )
+# ARE is PERSISTENT anchored state shared across runs: every run must use
+# unique record/capability identities (idempotency + ledger replay are
+# correct behaviors the fixed-id tests would trip over).
+RUN_SALT = uuid.uuid4().hex
 
 
 def _are_up() -> bool:
@@ -37,7 +42,7 @@ def test_are_ledger_round_trip_and_chain_verify():
     ledger = AreLedger(entry_type="verge.promotion.test")
     base = len(ledger)
     record = {
-        "record_id": digest_json({"probe": "are-round-trip"}),
+        "record_id": digest_json({"probe": "are-round-trip", "run": RUN_SALT}),
         "capability_id": "0" * 64,
         "event_type": "qualify", "from_status": "candidate",
         "to_status": "qualified",
@@ -72,13 +77,13 @@ def test_are_backed_registry_full_lifecycle(tmp_path):
         "kind": "property", "verdict": "pass",
         "cases": {"count": 30, "seed": 0, "generator": "t"},
         "outcome": {"passed": 30, "failed": 0, "errors": 0},
-        "verifier": {"identity": "t", "kind": "unit-test",
+        "verifier": {"identity": f"t-{RUN_SALT[:8]}", "kind": "unit-test",
                      "independence_claim": "t"},
         "claim_scope": "t", "artifacts": [], "created_at": NOW,
     }
     ev = {"evidence_id": digest_json(ev_body), **ev_body}
     m_body = {
-        "version": 1, "name": "are-probe",
+        "version": 1, "name": f"are-probe-{RUN_SALT[:8]}",
         "task_signature": {"task_type": "data.list.sort_words",
                            "input_schema_digest": digest_json({"type": "object"}),
                            "output_schema_digest": digest_json({"type": "object"})},
@@ -99,7 +104,6 @@ def test_are_backed_registry_full_lifecycle(tmp_path):
     }
     manifest = {"capability_id": digest_json(m_body), **m_body}
     cid = registry.admit(manifest, GOLDEN_GRAPH, [ev])
-
     def promotion(event_type, from_s, to_s):
         body = {
             "capability_id": cid, "event_type": event_type,

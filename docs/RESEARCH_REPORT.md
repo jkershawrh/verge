@@ -185,9 +185,12 @@ model's capability. The frontier model was needed only for the single
 4. **Proposer-as-oracle remains structurally open** for real attackers
    (simulated backends' oracles are task specs; independent-oracle
    requirements are Phase 5b).
-5. **Prototype infrastructure**: unanchored JSONL ledger (OS-level
-   rewrite defeats all revocation classes — R-07); O(n) authority
-   replays; single-process, single-writer registry.
+5. **Prototype infrastructure — ledger anchor CLOSED**: the promotion chain
+   now runs on the real are-immutable-ledger in anchored mode (Postgres 16,
+   role-verified no-UPDATE/DELETE, V3 canonical hashes; live-tested
+   including persistent-state replay), closing the adversarial tail-forgery
+   finding R-07. Remaining prototype limits: single-node deployment, O(n)
+   authority replays, single-process registry.
 6. **Hardware nondeterminism** at temperature 0: rates, not capability
    ids, are comparable across runs.
 7. **One frontier proposer tier** (haiku-4-5); sonnet-class and

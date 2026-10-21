@@ -69,6 +69,7 @@ class AreLedger:
             self._entry_type,
             self._agent_id,
             canonical_json(record),
+            source_id="verge",
             idempotency_key=record.get("record_id") or None,
         )
         stored = dict(record)
