@@ -1,0 +1,63 @@
+{
+  "scope": "Simulated backend; frozen dataset + held-out split (seed 9999, never used during evolution). Correctness is output equality with reference expectations. cascade-only arm excluded: classification without execution cannot produce data-transform outputs (recorded, not silently dropped).",
+  "backend_kind": "simulated",
+  "n_dataset": 60,
+  "n_heldout": 30,
+  "arms": [
+    {
+      "arm": "verge",
+      "llm_calls": 5,
+      "dataset_correctness": 1.0,
+      "heldout_correctness": 1.0,
+      "heldout_llm_calls": 0,
+      "total_cost_ms": 120.13558592298068,
+      "cost_ms_per_verified_task": 2.002259765383011
+    },
+    {
+      "arm": "always-llm",
+      "llm_calls": 90,
+      "llm_tokens": 41123,
+      "dataset_correctness": 1.0,
+      "heldout_correctness": 1.0,
+      "heldout_llm_calls": 30,
+      "cost_ms_per_verified_task": null,
+      "note": "LLM cost only; no compilation/verification investment"
+    },
+    {
+      "arm": "no-memory",
+      "llm_calls": 90,
+      "dataset_correctness": 1.0,
+      "heldout_correctness": 1.0,
+      "heldout_llm_calls": 30,
+      "total_cost_ms": 632.5471230084077,
+      "note": "full pipeline per task; registry discarded between tasks"
+    },
+    {
+      "arm": "static-registry",
+      "llm_calls": 0,
+      "dataset_correctness": 1.0,
+      "heldout_correctness": 1.0,
+      "heldout_llm_calls": 0,
+      "total_cost_ms": 65.07441276335157,
+      "cost_ms_per_verified_task": 1.0011448117438704
+    }
+  ],
+  "excluded_arms": [
+    {
+      "arm": "cascade-only",
+      "reason": "classification-only routing produces no task outputs for data transformations; not comparable on correctness/cost-per-verified-task"
+    }
+  ],
+  "thresholds": {
+    "heldout_correctness_ge_baselines": true,
+    "llm_calls_lt_always_llm": true
+  },
+  "status": "pass",
+  "experiment_id": "e5-cumulative",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "4ae5184"
+  }
+}

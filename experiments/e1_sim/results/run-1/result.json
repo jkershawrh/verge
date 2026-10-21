@@ -1,0 +1,62 @@
+{
+  "scope": "Simulated deterministic backends (alpha/beta) \u2014 mechanism evidence for canonical agreement and behavioral equivalence, NOT real-model independence. Behavioral equivalence is finite-sample empirical confidence, never proof.",
+  "backend_kind": "simulated",
+  "n_cases": 50,
+  "n_families": 5,
+  "structural_identity_rate": 0.0,
+  "behavioral_equivalence_rate": 1.0,
+  "both_correct_vs_expected_rate": 1.0,
+  "codegen_baseline": {
+    "exact_match_rate": 0.0,
+    "ast_normalized_match_rate": 0.0
+  },
+  "per_family": {
+    "data.list.reverse_words": {
+      "structural_identity": false,
+      "alpha_digest": "35ae34c338d937487cd813bea84a7f707a377838be4cd3eb3f5b992a7be41371",
+      "beta_digest": "8132e5198841b3e8a913127b79339a93a94cc3d324dcf70f19ee994eed592f6c",
+      "behavioral_agreement": "10/10",
+      "both_match_expected": "10/10"
+    },
+    "data.list.sort_words": {
+      "structural_identity": false,
+      "alpha_digest": "c3e42bf4c88d46ae9c6eb9ad879da52ac332f0915fc2e15ef670e3525ca1cf13",
+      "beta_digest": "f2c854bb2b6a1e3e8618e03399f8b5494431ae1be05c4a9e8c54c5efd75cd30e",
+      "behavioral_agreement": "10/10",
+      "both_match_expected": "10/10"
+    },
+    "data.number.abs_sum": {
+      "structural_identity": false,
+      "alpha_digest": "4cca5e41b7b85d306b8e216990f00bf1fa7d842f519564050f65a02b970b3cb4",
+      "beta_digest": "5dd3e3b32e4918befb0f389df2b1f34752766a1acabdcbf2397617a27fc88495",
+      "behavioral_agreement": "10/10",
+      "both_match_expected": "10/10"
+    },
+    "data.string.normalize_email_list": {
+      "structural_identity": false,
+      "alpha_digest": "5295322355376bda73d10c4132fce6e9a30ecf7aebd3973b0ab4ce4af084b45d",
+      "beta_digest": "ada997c7fad0700eb2ccabdcf19b13373eb8e3149127e66ef29155d1e23a5513",
+      "behavioral_agreement": "10/10",
+      "both_match_expected": "10/10"
+    },
+    "data.string.upper_join": {
+      "structural_identity": false,
+      "alpha_digest": "8b64e1d47e4dd346d740eda52b919a982386bcc3ae0574adad80b2b93cce1007",
+      "beta_digest": "de85f70bc66f6067a8eeb26b7bfceea337b6ea22947370a696c1da2c94a955bc",
+      "behavioral_agreement": "10/10",
+      "both_match_expected": "10/10"
+    }
+  },
+  "thresholds": {
+    "behavioral_equivalence_rate >= 0.9": true,
+    "structural_identity_reported": true
+  },
+  "status": "pass",
+  "experiment_id": "e1-sim",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "4ae5184"
+  }
+}

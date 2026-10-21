@@ -23,7 +23,7 @@
     "command": "uv run python -m experiments.e2_selfcompile.run",
     "entry": null
   },
-  "status": "declared",
+  "status": "complete",
   "success_thresholds": {
     "output_match_rate": 1.0,
     "subsequent_llm_calls": 0

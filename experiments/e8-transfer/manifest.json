@@ -23,7 +23,7 @@
     "command": "uv run python -m experiments.e8_transfer.run",
     "entry": null
   },
-  "status": "declared",
+  "status": "complete",
   "success_thresholds": {
     "transfer_correctness": 1.0,
     "transfer_llm_calls": 0

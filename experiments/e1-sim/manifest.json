@@ -23,7 +23,7 @@
     "command": "uv run python -m experiments.e1_sim.run",
     "entry": null
   },
-  "status": "declared",
+  "status": "complete",
   "success_thresholds": {
     "behavioral_equivalence_rate": 0.9,
     "structural_identity_reported": true

@@ -26,7 +26,7 @@
     "command": "uv run python -m experiments.e5_cumulative.run",
     "entry": null
   },
-  "status": "declared",
+  "status": "complete",
   "success_thresholds": {
     "heldout_correctness_ge_baseline": true,
     "llm_calls_lt_always_llm": true

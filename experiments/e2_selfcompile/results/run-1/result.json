@@ -1,0 +1,33 @@
+{
+  "scope": "Simulated backend; single engine instance; frozen dataset. Output correctness against reference expectations; LLM-call avoidance after first case per family.",
+  "backend_kind": "simulated",
+  "n_cases": 40,
+  "n_families": 5,
+  "output_match_rate": 1.0,
+  "total_llm_calls": 5,
+  "llm_calls_per_family_expected": 5,
+  "subsequent_llm_calls": 0,
+  "mismatched_cases": [],
+  "cost_totals_ms": 149.8911670059897,
+  "cost_by_component_ms": {
+    "classify": 106.69941498781554,
+    "llm_solve": 1.8106260104104877,
+    "compile": 3.1290009937947616,
+    "verify": 29.589622994535603,
+    "execute": 1.4047489821678028,
+    "lookup": 7.257753037265502
+  },
+  "cost_per_verified_task_ms": 3.7472791751497425,
+  "thresholds": {
+    "output_match_rate == 1.0": true,
+    "subsequent_llm_calls == 0": true
+  },
+  "status": "pass",
+  "experiment_id": "e2-selfcompile",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "4ae5184"
+  }
+}

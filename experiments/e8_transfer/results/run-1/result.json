@@ -1,0 +1,20 @@
+{
+  "scope": "Simulated backends; alpha-authored capabilities executed by a fresh beta engine instance sharing only the registry (no traces, no reasoning transfer). Transfer correctness requires registry-lane execution with correct outputs.",
+  "backend_kind": "simulated",
+  "n_cases": 50,
+  "transfer_correctness": 1.0,
+  "transfer_llm_calls": 0,
+  "mismatched_cases": [],
+  "thresholds": {
+    "transfer_correctness == 1.0": true,
+    "transfer_llm_calls == 0": true
+  },
+  "status": "pass",
+  "experiment_id": "e8-transfer",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "4ae5184"
+  }
+}
