@@ -74,13 +74,14 @@ def _op_catalog() -> str:
     return "\n".join(lines)
 
 
-def _default_post(url: str, payload: dict, timeout: float) -> dict:
+def _default_post(url: str, payload: dict, timeout: float,
+                  headers: dict | None = None) -> dict:
     import urllib.request
 
     request = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **(headers or {})},
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -124,6 +125,25 @@ class OllamaBackend:
         }
 
     # ------------------------------------------------------------------
+    def _call(self, messages: list) -> tuple[str, int, int]:
+        """One transport call → (content, tokens_in, tokens_out)."""
+        response = self._post(
+            f"{self._url}/api/chat",
+            {
+                "model": self._model,
+                "stream": False,
+                "format": "json",
+                "options": {"temperature": 0.0},
+                "messages": messages,
+            },
+            self._timeout_s,
+        )
+        return (
+            (response.get("message") or {}).get("content", ""),
+            int(response.get("prompt_eval_count") or 0),
+            int(response.get("eval_count") or 0),
+        )
+
     def solve(self, task: dict, *, seed: int = 0, now: str | None = None) -> dict:
         now = now or _now_iso()
         messages = [
@@ -134,20 +154,9 @@ class OllamaBackend:
         tokens_out = 0
         last_errors: list[str] = []
         for attempt in range(1, self._max_attempts + 1):
-            response = self._post(
-                f"{self._url}/api/chat",
-                {
-                    "model": self._model,
-                    "stream": False,
-                    "format": "json",
-                    "options": {"temperature": 0.0},
-                    "messages": messages,
-                },
-                self._timeout_s,
-            )
-            tokens_in += int(response.get("prompt_eval_count") or 0)
-            tokens_out += int(response.get("eval_count") or 0)
-            content = (response.get("message") or {}).get("content", "")
+            content, pin, pout = self._call(messages)
+            tokens_in += pin
+            tokens_out += pout
             trace, errors = self._parse(task, content, now, attempt,
                                         tokens_in, tokens_out)
             if not errors:

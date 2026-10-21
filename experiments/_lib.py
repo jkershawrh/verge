@@ -48,7 +48,7 @@ def task_for(case: dict) -> dict:
     }
 
 
-def write_result(experiment_id: str, payload: dict) -> Path:
+def write_result(experiment_id: str, payload: dict, run: str = "run-1") -> Path:
     payload.setdefault("experiment_id", experiment_id)
     payload["ran_at"] = NOW
     payload["environment"] = {
@@ -58,7 +58,7 @@ def write_result(experiment_id: str, payload: dict) -> Path:
             ["git", "rev-parse", "--short", "HEAD"],
             capture_output=True, text=True, cwd=HERE).stdout.strip(),
     }
-    out = HERE / experiment_id.replace("-", "_") / "results" / "run-1" / "result.json"
+    out = HERE / experiment_id.replace("-", "_") / "results" / run / "result.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n")
     return out

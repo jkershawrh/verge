@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from experiments._lib import NOW, load_dataset, task_for, write_result
-from verge.backends import OllamaBackend
+from verge.backends import make_backend
 from verge.backends.families import FAMILIES
 from verge.wiring import build_engine
 
@@ -32,8 +32,8 @@ def main() -> int:
         # Phase 1: qualifier builds the capability store.
         q_wired = build_engine(
             root=Path(tmp),
-            backend=OllamaBackend(qualifier_model, max_attempts=3,
-                                  timeout_s=300),
+            backend=make_backend(qualifier_model, max_attempts=3,
+                                 timeout_s=300),
         )
         qualified = {}
         for family in sorted(FAMILIES):
@@ -52,8 +52,8 @@ def main() -> int:
         # Phase 2: fresh transferer engine, same registry, no traces.
         t_wired = build_engine(
             root=Path(tmp),
-            backend=OllamaBackend(transferer_model, max_attempts=3,
-                                  timeout_s=300),
+            backend=make_backend(transferer_model, max_attempts=3,
+                                 timeout_s=300),
         )
         per_family = {}
         for family, is_qualified in qualified.items():

@@ -1,0 +1,68 @@
+{
+  "scope": "REAL local models via Ollama (temperature 0, hardware-nondeterministic). Proposal validity and admission rates are first-class outcomes; wrong proposals are caught by verification and cost only their tokens. Prompt template v3 (strategy + stop rule). Rates, not capability ids, are the comparable metric across runs.",
+  "backend_kind": "real-api",
+  "models": [
+    "racmaas:claude-haiku-4-5"
+  ],
+  "n_cases": 50,
+  "results": [
+    {
+      "model": "racmaas:claude-haiku-4-5",
+      "per_family": {
+        "data.list.reverse_words": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 11.8,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.list.sort_words": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 2.7,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.number.abs_sum": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 5.4,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.string.normalize_email_list": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 2.4,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.string.upper_join": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 2.8,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        }
+      },
+      "families_admitted": 5,
+      "llm_calls": 6,
+      "llm_tokens_in": 9799,
+      "llm_tokens_out": 1523
+    }
+  ],
+  "cross_model_behavioral_agreement": {},
+  "status": "complete",
+  "experiment_id": "e1-real",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "75585f2"
+  }
+}

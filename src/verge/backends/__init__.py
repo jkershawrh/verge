@@ -3,12 +3,16 @@ budget-gated and never invoked by default — D-003)."""
 
 from verge.backends.families import FAMILIES
 from verge.backends.ollama_backend import OllamaBackend
+from verge.backends.openai_compat import OpenAICompatBackend, make_backend, make_racmaas
 from verge.backends.simulated import SimulatedBackend, make_alpha, make_beta
 
 __all__ = [
     "FAMILIES",
     "OllamaBackend",
+    "OpenAICompatBackend",
     "SimulatedBackend",
     "make_alpha",
+    "make_backend",
     "make_beta",
+    "make_racmaas",
 ]

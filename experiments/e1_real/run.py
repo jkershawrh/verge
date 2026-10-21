@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from experiments._lib import NOW, load_dataset, task_for, write_result
-from verge.backends import OllamaBackend
+from verge.backends import make_backend
 from verge.backends.families import FAMILIES
 from verge.wiring import build_engine
 
@@ -34,8 +34,8 @@ DEFAULT_MODELS = ["granite3.3:8b", "qwen2.5:7b"]
 def _run_model(model: str, cases: list[dict]) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         wired = build_engine(
-            root=Path(tmp), backend=OllamaBackend(model, max_attempts=3,
-                                                   timeout_s=300),
+            root=Path(tmp), backend=make_backend(model, max_attempts=3,
+                                                 timeout_s=300),
             execution_log=Path(tmp) / "exec.jsonl",
         )
         engine = wired.engine
@@ -88,7 +88,15 @@ def _run_model(model: str, cases: list[dict]) -> dict:
 
 
 def main() -> int:
-    models = sys.argv[1:] or DEFAULT_MODELS
+    args = sys.argv[1:]
+    run_label = "run-1"
+    models = []
+    for arg in args:
+        if arg.startswith("--run="):
+            run_label = arg.split("=", 1)[1]
+        else:
+            models.append(arg)
+    models = models or DEFAULT_MODELS
     cases = load_dataset("e1-sim")
 
     results = []
@@ -142,7 +150,7 @@ def main() -> int:
         "cross_model_behavioral_agreement": cross,
         "status": "complete",
     }
-    out = write_result("e1-real", payload)
+    out = write_result("e1-real", payload, run=run_label)
     print(f"[e1-real] complete -> {out}")
     return 0
 

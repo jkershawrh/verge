@@ -1,0 +1,116 @@
+{
+  "scope": "REAL local models via Ollama (temperature 0, hardware-nondeterministic). Proposal validity and admission rates are first-class outcomes; wrong proposals are caught by verification and cost only their tokens. Prompt template v3 (strategy + stop rule). Rates, not capability ids, are the comparable metric across runs.",
+  "backend_kind": "real-api",
+  "models": [
+    "granite3.3:8b",
+    "qwen2.5:7b"
+  ],
+  "n_cases": 50,
+  "results": [
+    {
+      "model": "granite3.3:8b",
+      "per_family": {
+        "data.list.reverse_words": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 39.7,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.list.sort_words": {
+          "status": "error",
+          "admitted": false,
+          "error": "verification gates failed: differential: negative evidence: 1 differential evidence record(s) with verdict fail",
+          "duration_s": 41.5
+        },
+        "data.number.abs_sum": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 28.9,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.string.normalize_email_list": {
+          "status": "error",
+          "admitted": false,
+          "error": "compile failed: trace does not compile to a valid graph (4 error(s)): node 's2' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: args; node 's4' (op 'list.map'): config must be {\"op\": <known op>, \"config\": {...}?} \u2014 unexpected keys: args; node 's5' (op 'list.fi",
+          "duration_s": 104.6
+        },
+        "data.string.upper_join": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 37.8,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        }
+      },
+      "families_admitted": 3,
+      "llm_calls": 5,
+      "llm_tokens_in": 7647,
+      "llm_tokens_out": 1403
+    },
+    {
+      "model": "qwen2.5:7b",
+      "per_family": {
+        "data.list.reverse_words": {
+          "status": "error",
+          "admitted": false,
+          "error": "verification gates failed: property: negative evidence: 1 property evidence record(s) with verdict fail; differential: negative evidence: 1 differential evidence record(s) with verdict fail",
+          "duration_s": 43.2
+        },
+        "data.list.sort_words": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 30.0,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.number.abs_sum": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 22.4,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        },
+        "data.string.normalize_email_list": {
+          "status": "error",
+          "admitted": false,
+          "error": "qwen2.5:7b failed to produce a valid trace after 3 attempts: steps.6.inputs.b: [{'literal': '@'}, {'ref': '$s2'}] is not valid under any of the given schemas",
+          "duration_s": 249.9
+        },
+        "data.string.upper_join": {
+          "status": "ok",
+          "admitted": true,
+          "error": "",
+          "duration_s": 23.8,
+          "reuse_correct": "10/10",
+          "reuse_zero_llm": true
+        }
+      },
+      "families_admitted": 3,
+      "llm_calls": 4,
+      "llm_tokens_in": 5433,
+      "llm_tokens_out": 568
+    }
+  ],
+  "cross_model_behavioral_agreement": {
+    "data.list.reverse_words": "not comparable (a model did not admit)",
+    "data.list.sort_words": "not comparable (a model did not admit)",
+    "data.number.abs_sum": "10/10",
+    "data.string.normalize_email_list": "not comparable (a model did not admit)",
+    "data.string.upper_join": "10/10"
+  },
+  "status": "complete",
+  "experiment_id": "e1-real",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "75585f2"
+  }
+}

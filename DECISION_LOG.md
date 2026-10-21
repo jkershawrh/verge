@@ -136,6 +136,19 @@ proposers + strong verification. Tier ladder: 0.5b → 1.5b/2b → 7b/8b local
 (available), Folsom Gaudi 8B/30B (blocked on VPN + kubeconfig), frontier
 APIs (blocked on budget authorization).
 
+## D-015 — 2026-10-21 — racmaas authorized for bounded programmatic use
+
+Owner authorization (2026-10-21): racmaas Claude models may be used for
+VERGE's real-model experiments despite the standing modality rule reserving
+them for non-text work. Scope of the exception: structured graph proposals
+only (no conversation/reasoning work), bounded call counts (~tens per
+experiment run), real server-side token accounting, keys loaded from the
+mode-600 file (`~/.config/opencode/racmaas.key`) and never logged or
+serialized. e1-real run-2 uses claude-haiku-4-5 (smoke-verified: correct
+minimal program, first attempt, 3s, 1583+234 tokens). The OpenAI-compat
+transport (`verge.backends.openai_compat`) is endpoint-agnostic — the same
+backend targets vLLM/KServe on Folsom when access is sorted.
+
 ## D-010 — 2026-10-21 — Ledger is source of truth; manifests are projections
 
 Authority state lives in the append-only promotion ledger; capability
