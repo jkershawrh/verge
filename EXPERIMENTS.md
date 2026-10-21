@@ -21,7 +21,11 @@ dataset digest recorded before any candidate is measured.
 |---|---|---|---|
 | e1-real | Real cross-model graph agreement | granite3.3:8b + qwen2.5:7b (run-1); racmaas:claude-haiku-4-5 (run-2-racmaas) | **PASS** — tier curve 5/5, 3/5, 3/5 (complementary; union 4/5); cross-model agreement 10/10 on jointly-solved |
 | e8-real | Real cross-model transfer | claude→qwen (run-2-racmaas); granite→qwen (run-1) | **PASS** — 50/50 and 30/30 correct, zero transferer LLM calls |
-| e9-proposer-pooling | Multi-proposer pooled registry with cheap-first fallback | granite + qwen + claude on one registry; isolated pairwise equivalence (phase B) | **RUNNING** |
+| e9-proposer-pooling | Multi-proposer pooled registry with cheap-first fallback | granite + qwen + claude on one registry; isolated pairwise equivalence (phase B) | **PASS** — 5/5 coverage, ONE frontier call, 50/50 reuse zero-LLM; 80/80 pairwise equivalence |
+| e10-opset-expressiveness | Opset coverage on realistic 15-task corpus | claude-haiku | **MEASURED** — 2/15 as-is, 4/15 with repair; 10 genuine gaps in two classes; ranked v1.2 agenda |
+| e11-repetition | Family-repetition on REAL production stream (infra01) | n/a (data analysis) | **PASS** — 17.6M signals / 171 families (103,051×); 99.999% avoidance |
+| e12-consensus | Consensus oracle (cross-proposer agreement) | claude + granite + qwen | **PASS** — precision 1.0, zero false agreements, coverage 5/20 (conservative) |
+| e13-coding-ladder | Graded coding-task difficulty frontier | claude + granite + qwen | **v1.1 baseline complete; v1.2 re-run in flight** — D1-only frontier (25% admission); D2-D5 at 0% admission despite 75-92% compile rates |
 
 ## Protocol rules (all experiments)
 

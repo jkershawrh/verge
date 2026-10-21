@@ -1,6 +1,6 @@
 # VERGE Roadmap
 
-Position marker: **Phase 5b (real-model experiments) in flight — 5a complete: H0 validated with real models at frontier tier; tier curve + transfers on disk.**
+Position marker: **Phase 5b — opset v1.2 shipped, E13 v1.2 frontier measurement in flight. Real-model experiments complete. MCP server live.**
 
 ## Phase 0 — Repository reconnaissance — COMPLETE (2026-10-21)
 
@@ -48,18 +48,45 @@ MVP acceptance (charter §9), each bound to evidence:
 9. Total cost + latency measured against baselines.
 10. All claims linked to on-disk evidence.
 
-## Phase 4 — Controlled evolution
+## Phase 4 — Controlled evolution — COMPLETE
 
-Graph rewrites + equality-saturation-style optimization; benchmark-guided
-selection; multiple retained implementations per family (Pareto); duplicate
-detection at scale (E3); drift/requalification orchestration (E7 full);
-live cascade-compression service wiring; llm-d-sc custom taxonomy lane.
+- Graph rewrites + equality-saturation-style optimization (E4)
+- Benchmark-guided selection; multiple retained implementations (Pareto)
+- Duplicate detection via content hash (E3 mechanism)
+- Adversarial validation: 24 probes, 8 vectors closed with regression pins
+- Revocation classes (advisory/permanent) with content blacklisting (R-13)
+- ARE ledger anchoring (R-07 closed — live-tested on Postgres-backed gRPC)
+- Engine bounded repair (compile/verification feedback → re-solve)
+- Adversarial case generation in verification (R-17 distribution gap closed)
 
-## Phase 5 — Research evaluation
+## Phase 5a — Real-model validation — COMPLETE
 
-Full E1–E8 on real-model backends behind an authorized budget; independent
-verification agents; adversarial validation rounds; external reproduction
-package.
+- OllamaBackend + OpenAICompatBackend (endpoint-agnostic real-model transport)
+- Oracle seam (task-level ground truth via wiring; no proposer-as-oracle)
+- Tier curve: claude-haiku 5/5, granite3.3:8b 3/5, qwen2.5:7b 3/5 (complementary)
+- Cross-model transfer: claude→qwen 50/50, granite→qwen 30/30, zero LLM
+- Multi-proposer pooling: 5/5 coverage with ONE frontier call (E9)
+- Consensus oracle: precision 1.0, zero false agreements (E12)
+- Production repetition: 17.6M signals / 171 families (E11)
+- Opset expressiveness: 2/15 → 4/15 with repair; ranked gap taxonomy (E10)
+
+## Phase 5b — Opset expansion — IN FLIGHT
+
+- Opset v1.2 shipped: per-op config chains, composed filter predicates,
+  logic.case (84 red-first tests, zero regressions)
+- E13 coding-ladder difficulty frontier: v1.1 baseline complete (D1-only),
+  v1.2 re-run measuring the envelope shift
+- MCP server: JSON-RPC tools, fail-closed authn, persistent registry
+- EnMaaS/GLM-5.3 backend: free fourth architecture family
+- Pre-pilot deployment artifacts: Containerfile, OpenShift manifests (unapplied)
+
+## Phase 6 — Expansion (planned)
+
+- D4/D5 class: recursion, tostring, zip, group-by (v2 side-effect-class design)
+- Independent-oracle verification requirements (R-15)
+- Principal authentication (R-16)
+- llm-d-sc semantic lane
+- Folsom Gaudi tier (blocked on VPN + kubeconfig)
 
 ## Stop conditions
 

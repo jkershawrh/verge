@@ -24,36 +24,29 @@ uv run python -m experiments.e6_economics.run    # cost per verified task
 uv run python -m experiments.e7_revocation.run   # enforcement invariants
 uv run python -m experiments.e8_transfer.run     # cross-backend transfer
 uv run python -m experiments.e4_evolution.run    # graph rewrites + selection
+uv run python -m experiments.e9_proposer_pooling.run  # multi-proposer pooling
+uv run python -m experiments.e10_expressiveness.run   # opset coverage corpus
+uv run python -m experiments.e11_repetition.run       # production repetition rate
+uv run python -m experiments.e13_coding_ladder.run    # difficulty frontier
 ```
-
-Each reads only its frozen dataset (`experiments/<id>/dataset.jsonl`,
-digest bound in `<id>/manifest.json` before any run) and writes
-`experiments/<id>/results/<run>/result.json` with environment + commit
-stamps. Wall-clock figures vary by machine; deterministic figures
-(outputs, rates, evaluation counts) reproduce exactly.
 
 ## Real-model experiments
 
-Local tiers (models must be present on the Ollama server):
-
 ```bash
+# Local tiers (Ollama)
 uv run python -m experiments.e1_real.run granite3.3:8b qwen2.5:7b
 uv run python -m experiments.e8_real.run granite3.3:8b qwen2.5:7b
-```
 
-Frontier tier via racmaas (owner-authorized bounded use, D-015; key read
-from the mode-600 file, never logged):
-
-```bash
+# Frontier tier via racmaas (owner-authorized bounded use, D-015)
 uv run python -m experiments.e1_real.run racmaas:claude-haiku-4-5 --run=run-2-racmaas
 uv run python -m experiments.e8_real.run racmaas:claude-haiku-4-5 qwen2.5:7b --run=run-2-racmaas
-```
 
-Hardware nondeterminism at temperature 0 means **rates, not capability
-ids**, are the comparable metric across runs. Admissions/correctness
-reproduce within model-stability limits; a proposer may occasionally fail
-a family it previously solved (and vice versa) — the manifests record
-per-family outcomes.
+# Free tier via EnMaaS (GLM 5.3 — no usage cost per the portal)
+uv run python -m experiments.e1_real.run enmaas
+
+# Consensus oracle (all three real proposers)
+uv run python -m experiments.e12_consensus.run
+```
 
 ## Adversarial artifacts
 
