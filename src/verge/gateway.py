@@ -603,6 +603,35 @@ def create_gateway(
             "error": {"code": -32601, "message": f"unknown method: {method}"},
         })
 
+    # --- REST API surface (mirrors MCP tools for non-MCP consumers) ---
+
+    @app.post("/api/v1/tasks")
+    async def rest_submit_task(request: Request):
+        body = await request.json()
+        tenant = request.headers.get("X-Tenant", body.get("tenant", "default"))
+        body["tenant"] = tenant
+        return _submit_task(body)
+
+    @app.get("/api/v1/capabilities")
+    async def rest_list_capabilities():
+        return _list_capabilities({})
+
+    @app.get("/api/v1/capabilities/{capability_id}")
+    async def rest_get_capability(capability_id: str):
+        return _get_capability({"capability_id": capability_id})
+
+    @app.get("/api/v1/tenants/{tenant}/analytics")
+    async def rest_tenant_analytics(tenant: str):
+        return _tenant_analytics({"tenant": tenant})
+
+    @app.get("/api/v1/status")
+    async def rest_status():
+        return _system_status({})
+
+    @app.get("/api/v1/domains")
+    async def rest_list_domains():
+        return _list_domains({})
+
     return app
 
 
