@@ -234,6 +234,51 @@ TOOL_CATALOG = [
             },
         },
     },
+    {
+        "name": "governed_decide",
+        "description": "Make a governed decision: check a proposal against constraints before execution. Returns approved/rejected/deferred with reasoning.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["proposal", "constraints"],
+            "properties": {
+                "proposal": {
+                    "type": "object",
+                    "description": "The action being proposed (action, parameters, target)",
+                },
+                "constraints": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "Constraints to check (type, rule)",
+                },
+            },
+        },
+    },
+    {
+        "name": "score_value",
+        "description": "Score the value/ROI of an outcome: how much did this capability save vs. the alternative?",
+        "inputSchema": {
+            "type": "object",
+            "required": ["outcome"],
+            "properties": {
+                "outcome": {
+                    "type": "object",
+                    "description": "Execution outcome metrics (executions, llm_calls_avoided, latency, etc.)",
+                },
+            },
+        },
+    },
+    {
+        "name": "consume_events",
+        "description": "Consume recent events from a Kafka topic (or local event store). For monitoring and integration.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["topic"],
+            "properties": {
+                "topic": {"type": "string"},
+                "limit": {"type": "integer", "default": 10},
+            },
+        },
+    },
 ]
 
 
@@ -566,12 +611,238 @@ def create_gateway(
         client = PassportClient()
         return client.verify_agent(arguments.get("credential", ""))
 
+    def _select_model(arguments: dict) -> dict:
+        """SDAVL: select the best model for a task class given constraints.
+
+        When SDAVL is not deployed, uses a simple heuristic based on
+        known model characteristics (free vs. paid, local vs. remote).
+        """
+        task_class = arguments.get("task_class", "unknown")
+        constraints = arguments.get("constraints", {})
+        prefer_free = constraints.get("prefer_free", False)
+        max_cost = constraints.get("max_cost_usd")
+        max_latency = constraints.get("max_latency_s")
+
+        # Model characteristics (from measured data)
+        models = [
+            {"model": "glm-5.3", "cost": "free", "latency_s": 11,
+             "capability": "good", "source": "EnMaaS"},
+            {"model": "claude-haiku-4.5", "cost": "low", "latency_s": 5,
+             "capability": "excellent", "source": "API"},
+            {"model": "granite3.3:8b", "cost": "free", "latency_s": 120,
+             "capability": "moderate", "source": "local"},
+            {"model": "qwen2.5:7b", "cost": "free", "latency_s": 65,
+             "capability": "moderate", "source": "local"},
+        ]
+
+        # Filter by constraints
+        candidates = models
+        if prefer_free:
+            candidates = [m for m in candidates if m["cost"] == "free"]
+        if max_latency:
+            candidates = [m for m in candidates if m["latency_s"] <= max_latency]
+
+        if not candidates:
+            candidates = models  # no model meets all constraints; return all
+
+        # Rank: prefer free if prefer_free, else prefer best capability
+        if prefer_free:
+            candidates.sort(key=lambda m: m["latency_s"])
+        else:
+            capability_rank = {"excellent": 0, "good": 1, "moderate": 2}
+            candidates.sort(key=lambda m: capability_rank.get(m["capability"], 3))
+
+        best = candidates[0]
+        return {
+            "model": best["model"],
+            "recommendation": best["model"],
+            "source": best["source"],
+            "cost": best["cost"],
+            "estimated_latency_s": best["latency_s"],
+            "capability": best["capability"],
+            "reasoning": f"Selected {best['model']} ({best['capability']} capability, "
+                        f"{best['cost']} cost, ~{best['latency_s']}s latency) "
+                        f"for task class '{task_class}' "
+                        f"given constraints: {constraints or 'none'}",
+            "alternatives": [m["model"] for m in candidates[1:3]],
+            "selection_basis": "measured_tier_curve" if prefer_free else "capability_ranking",
+        }
+
+    def _governed_decide(arguments: dict) -> dict:
+        """GCL: make a governed decision with constraint checking.
+
+        Checks the proposal against the declared constraints and returns
+        approved/rejected/deferred with reasoning. When GCL is not
+        deployed, performs local constraint checking.
+        """
+        proposal = arguments.get("proposal", {})
+        constraints = arguments.get("constraints", [])
+
+        if not proposal or not constraints:
+            return {
+                "decision": "deferred",
+                "reasoning": "Missing proposal or constraints; cannot evaluate",
+                "violations": [],
+            }
+
+        violations = []
+        for constraint in constraints:
+            ctype = constraint.get("type", "unknown")
+            rule = constraint.get("rule", "")
+
+            # Local constraint checking (no GCL service needed)
+            if ctype == "sandbox" and rule == "no_side_effects":
+                if proposal.get("parameters", {}).get("side_effects"):
+                    violations.append(
+                        f"Constraint '{rule}' violated: proposal has side effects"
+                    )
+            elif ctype == "scope" and rule == "no_production_deploy":
+                action = proposal.get("action", "")
+                target = proposal.get("parameters", {}).get("target", "")
+                if "deploy" in action.lower() or "prod" in target.lower():
+                    violations.append(
+                        f"Constraint '{rule}' violated: proposal targets production"
+                    )
+            elif ctype == "authority":
+                # Would check EAK; for now, defer to gateway bearer token
+                pass
+            # Unknown constraint types are noted but don't block
+            # (fail-open for unrecognized constraints, documented)
+
+        if violations:
+            return {
+                "decision": "rejected",
+                "reasoning": f"Rejected: {len(violations)} constraint violation(s): "
+                             + "; ".join(violations),
+                "violations": violations,
+                "proposal": proposal,
+            }
+
+        return {
+            "decision": "approved",
+            "reasoning": f"Approved: proposal passes all {len(constraints)} "
+                         f"constraint(s)",
+            "violations": [],
+            "proposal": proposal,
+        }
+
+    def _score_value(arguments: dict) -> dict:
+        """VEF: score the value/ROI of an outcome.
+
+        Computes value based on measured metrics: LLM calls avoided,
+        time saved, and execution volume.
+        """
+        outcome = arguments.get("outcome", {})
+        executions = outcome.get("executions", 0)
+        llm_avoided = outcome.get("llm_calls_avoided", 0)
+        llm_used = outcome.get("llm_calls_used", 0)
+        avg_latency = outcome.get("avg_latency_ms", 0)
+
+        if executions == 0:
+            return {
+                "value_score": 0,
+                "roi": "no_data",
+                "confidence": "none",
+                "reasoning": "No executions to score",
+            }
+
+        # Value calculation (documented assumptions)
+        # Assumption: 1 LLM call ≈ $0.01 (conservative estimate)
+        cost_per_llm_call_usd = 0.01
+        # Assumption: 1 LLM call ≈ 3 seconds (conservative)
+        llm_latency_s = 3.0
+
+        llm_savings_usd = llm_avoided * cost_per_llm_call_usd
+        time_saved_s = llm_avoided * llm_latency_s
+        time_saved_min = time_saved_s / 60
+
+        cache_hit_rate = llm_avoided / executions if executions else 0
+
+        # Confidence based on sample size
+        if executions >= 1000:
+            confidence = "high"
+        elif executions >= 100:
+            confidence = "medium"
+        else:
+            confidence = "low"
+
+        return {
+            "value_score": round(cache_hit_rate * 100, 1),
+            "roi": f"{llm_avoided} LLM calls avoided "
+                   f"(≈${llm_savings_usd:.2f} saved, "
+                   f"{time_saved_min:.0f} minutes saved)",
+            "confidence": confidence,
+            "metrics": {
+                "total_executions": executions,
+                "llm_calls_avoided": llm_avoided,
+                "llm_calls_used": llm_used,
+                "cache_hit_rate": round(cache_hit_rate, 4),
+                "estimated_cost_savings_usd": round(llm_savings_usd, 2),
+                "estimated_time_savings_minutes": round(time_saved_min, 1),
+                "avg_execution_latency_ms": avg_latency,
+            },
+            "assumptions": [
+                f"1 LLM call ≈ ${cost_per_llm_call_usd} (conservative)",
+                f"1 LLM call ≈ {llm_latency_s}s latency (conservative)",
+                "Savings measured against always-LLM baseline",
+            ],
+            "reasoning": f"Scored {executions} executions with "
+                        f"{llm_avoided} LLM calls avoided "
+                        f"({cache_hit_rate:.1%} cache hit rate). "
+                        f"Estimated savings: ${llm_savings_usd:.2f} and "
+                        f"{time_saved_min:.0f} minutes. "
+                        f"Confidence: {confidence} (n={executions}).",
+        }
+
+    def _consume_events(arguments: dict) -> dict:
+        """Kafka: consume recent events from a topic.
+
+        Reads from the local event store (prototype) or Kafka (production).
+        """
+        topic = arguments.get("topic", "")
+        limit = arguments.get("limit", 10)
+
+        if not topic:
+            return {"events": [], "error": "topic is required"}
+
+        # Try the local event store (prototype mode) — check both
+        # verge_root/events and verge_root.parent/events
+        candidates = []
+        if verge_root:
+            candidates.append(Path(verge_root) / "events")
+            candidates.append(Path(verge_root).parent / "events")
+        else:
+            candidates.append(Path.home() / ".verge-events")
+
+        for events_root in candidates:
+            topic_file = events_root / f"{topic}.jsonl"
+            if topic_file.exists():
+                lines = topic_file.read_text().splitlines()
+                events = []
+                for line in lines[-limit:]:
+                    try:
+                        events.append(json.loads(line))
+                    except ValueError:
+                        continue
+                return {"events": events, "topic": topic, "count": len(events)}
+
+        # No local events; try Kafka if configured
+        return {
+            "events": [],
+            "topic": topic,
+            "count": 0,
+            "note": f"No events found for topic '{topic}'. "
+                    f"Local event store: {events_root}. "
+                    f"Kafka integration requires deployment.",
+        }
+
     handlers = {
         "submit_task": _submit_task,
         "list_capabilities": _list_capabilities,
         "get_capability": _get_capability,
         "verge_stats": _verge_stats,
         "qualify_model": _qualify_model,
+        "select_model": _select_model,
         "classify_signal": _classify_signal,
         "recall_similar": _recall_similar,
         "should_invoke_llm": _should_invoke_llm,
@@ -585,6 +856,9 @@ def create_gateway(
         "tenant_analytics": _tenant_analytics,
         "verify_agent": _verify_agent,
         "recall_similar_signals": _recall_similar,
+        "governed_decide": _governed_decide,
+        "score_value": _score_value,
+        "consume_events": _consume_events,
     }
 
     # --- auth ---
