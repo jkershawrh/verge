@@ -200,6 +200,17 @@ TOOL_CATALOG = [
         "description": "List all provisioned domains.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "tenant_analytics",
+        "description": "Per-tenant usage analytics: executions, cache hit rate, LLM calls avoided, capability ranking, dashboard data.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["tenant"],
+            "properties": {
+                "tenant": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -268,6 +279,7 @@ def create_gateway(
         wired = _verge()
         engine = wired.engine
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        tenant = arguments.get("tenant", "default")
         task = {
             "task_id": f"gw-{int(time.time()*1000)}-0000-4000-8000-000000000000",
             "task_type": arguments["task_type"],
@@ -286,9 +298,28 @@ def create_gateway(
                     "expected": arguments["example_expected"],
                 }],
             },
-            "provenance": {"origin": "agent", "created_at": now},
+            "provenance": {"origin": "agent", "tenant": tenant, "created_at": now},
         }
+
+        t0 = time.monotonic()
         result = engine.submit(task, now=now, seed=0)
+        duration_ms = (time.monotonic() - t0) * 1000
+
+        # Phase 5: meter per-tenant usage
+        tracker = _state.get("usage_tracker")
+        if tracker is None:
+            from verge.saas import UsageTracker
+            tracker = UsageTracker()
+            _state["usage_tracker"] = tracker
+        if result.capability_id:
+            tracker.record(
+                tenant=tenant,
+                capability_id=result.capability_id,
+                status=result.status,
+                duration_ms=duration_ms,
+                llm_calls=result.llm_calls,
+            )
+
         return {
             "status": result.status,
             "output": result.output,
@@ -297,6 +328,7 @@ def create_gateway(
             "created_capability": result.created_capability,
             "llm_calls": result.llm_calls,
             "error": result.error,
+            "duration_ms": round(duration_ms, 2),
         }
 
     def _recall_similar(arguments: dict) -> dict:
@@ -483,6 +515,16 @@ def create_gateway(
         except Exception as exc:
             return {"domains": [], "error": str(exc)}
 
+    def _tenant_analytics(arguments: dict) -> dict:
+        """Phase 5: per-tenant usage analytics and ROI dashboard data."""
+        tenant = arguments.get("tenant", "default")
+        tracker = _state.get("usage_tracker")
+        if tracker is None:
+            from verge.saas import UsageTracker
+            tracker = UsageTracker()
+            _state["usage_tracker"] = tracker
+        return tracker.dashboard_data(tenant)
+
     handlers = {
         "submit_task": _submit_task,
         "list_capabilities": _list_capabilities,
@@ -499,6 +541,7 @@ def create_gateway(
         "system_status": _system_status,
         "provision_domain": _provision_domain,
         "list_domains": _list_domains,
+        "tenant_analytics": _tenant_analytics,
     }
 
     # --- auth ---
