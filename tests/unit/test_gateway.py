@@ -101,14 +101,22 @@ def test_health_endpoint_open_for_probes(tmp_path):
 
 
 def test_stub_tools_degrade_gracefully(tmp_path):
+    """When components are unreachable, tools degrade honestly — never fake results."""
     client = _client(tmp_path)
     # Cascade not running → classify_signal returns unavailable, not error
     result = _call(client, "classify_signal", {"signal": {"signal_type": "test"}})
     assert result["status"] == "unavailable"
-    # EAK not wired → check_authority returns stub
+    # EAK not running → check_authority returns DENIED (fail-closed, not fake-authorized)
     result = _call(client, "check_authority", {"agent_id": "a", "action": "b"})
-    assert result["status"] == "stub"
-    assert result["authorized"] is True  # gateway bearer token = authorized
+    assert result["status"] == "unavailable"
+    assert result["authorized"] is False  # fail-closed when EAK is unreachable
+    # ARE not running → verify_receipt returns unavailable
+    result = _call(client, "verify_receipt", {"receipt": {}})
+    assert result["status"] in ("unavailable", "error")
+    # Guardian not running → validate_action falls back to sandbox-only
+    result = _call(client, "validate_action", {"action": {}})
+    assert result.get("safe") is True  # sandbox still enforced
+    assert result.get("validated") is False  # Guardian not reached
 
 
 def test_list_and_get_capabilities(tmp_path):

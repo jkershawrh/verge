@@ -211,6 +211,29 @@ TOOL_CATALOG = [
             },
         },
     },
+    {
+        "name": "verify_agent",
+        "description": "Verify an agent's identity credential (signed, scoped, time-bound, revocable). Uses agent-passport.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["credential"],
+            "properties": {
+                "credential": {"type": "string", "description": "Signed agent credential"},
+            },
+        },
+    },
+    {
+        "name": "recall_similar_signals",
+        "description": "Find signals similar to the given signal in Cascade's memory. This is the oracle's knowledge base.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["signal"],
+            "properties": {
+                "signal": {"type": "object"},
+                "limit": {"type": "integer", "default": 10},
+            },
+        },
+    },
 ]
 
 
@@ -429,36 +452,47 @@ def create_gateway(
         }
 
     def _check_authority(arguments: dict) -> dict:
-        return {
-            "status": "stub",
-            "note": "EAK integration pending; current gateway authorizes all bearer-token holders",
-            "agent_id": arguments.get("agent_id"),
-            "action": arguments.get("action"),
-            "authorized": True,
-            "authorization_basis": "gateway_bearer_token",
-        }
+        """Check whether an agent has authority for an action (EAK)."""
+        from verge.integrations import EakClient
+
+        client = EakClient()
+        if not client.available():
+            return {
+                "authorized": False,
+                "status": "unavailable",
+                "error": "EAK service unreachable; authorization DENIED (fail-closed)",
+                "agent_id": arguments.get("agent_id"),
+                "action": arguments.get("action"),
+                "note": "Deploy EAK or use the gateway bearer token for basic access",
+            }
+        return client.check_authority(
+            arguments.get("agent_id", "unknown"),
+            arguments.get("action", "unknown"),
+        )
 
     def _validate_action(arguments: dict) -> dict:
-        return {
-            "status": "stub",
-            "note": "Guardian integration pending; current gateway validates VERGE sandbox constraints only",
-            "action": arguments.get("action"),
-            "safe": True,
-            "validation_basis": "verge_sandbox_only",
-        }
+        """Validate an action against safety rules (Guardian)."""
+        from verge.integrations import GuardianClient
+
+        client = GuardianClient()
+        return client.validate_action(arguments.get("action", {}))
 
     def _verify_receipt(arguments: dict) -> dict:
-        return {
-            "status": "stub",
-            "note": "ARE integration pending; use eval-cards' verify tool on infra01",
-            "receipt": arguments.get("receipt", {}).get("receipt_id"),
-        }
+        """Verify a proof receipt against the ARE ledger chain."""
+        from verge.integrations import AreLedgerClient
+
+        client = AreLedgerClient()
+        return client.verify_receipt(
+            arguments.get("receipt", {}),
+            arguments.get("card"),
+        )
 
     def _chain_status(_: dict) -> dict:
-        return {
-            "status": "stub",
-            "note": "ARE integration pending; use eval-cards' chain_status tool on infra01",
-        }
+        """Verify the ARE ledger chain integrity."""
+        from verge.integrations import AreLedgerClient
+
+        client = AreLedgerClient()
+        return client.chain_status()
 
     def _system_status(_: dict) -> dict:
         verge_ok = True
@@ -525,6 +559,13 @@ def create_gateway(
             _state["usage_tracker"] = tracker
         return tracker.dashboard_data(tenant)
 
+    def _verify_agent(arguments: dict) -> dict:
+        """Verify an agent's identity credential via agent-passport."""
+        from verge.integrations import PassportClient
+
+        client = PassportClient()
+        return client.verify_agent(arguments.get("credential", ""))
+
     handlers = {
         "submit_task": _submit_task,
         "list_capabilities": _list_capabilities,
@@ -542,6 +583,8 @@ def create_gateway(
         "provision_domain": _provision_domain,
         "list_domains": _list_domains,
         "tenant_analytics": _tenant_analytics,
+        "verify_agent": _verify_agent,
+        "recall_similar_signals": _recall_similar,
     }
 
     # --- auth ---
