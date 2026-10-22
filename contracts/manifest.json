@@ -13,6 +13,7 @@
     {"id": "verge.promotion-record", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/promotion-record.json"},
     {"id": "verge.execution-record", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/execution-record.json"},
     {"id": "verge.trace", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/trace.json"},
-    {"id": "verge.experiment", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/experiment-manifest.json"}
+    {"id": "verge.experiment", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/experiment-manifest.json"},
+    {"id": "verge.event-envelope", "version": "1.0.0-alpha.1", "stability": "alpha", "schema": "schemas/event-envelope.json"}
   ]
 }
