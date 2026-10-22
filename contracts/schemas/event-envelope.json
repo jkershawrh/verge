@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verge:contract:verge.event-envelope:1.0.0-alpha.1",
+  "title": "VERGE Event Envelope",
+  "description": "The universal event wrapper for all Kafka topics in the VERGE platform. Every event — signals, tasks, capabilities, evidence, authority changes — flows through Kafka in this envelope.",
+  "type": "object",
+  "required": ["event_id", "event_type", "source", "timestamp", "payload"],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "description": "Unique event identifier (UUID v4)."
+    },
+    "event_type": {
+      "type": "string",
+      "description": "Dot-notation event type (e.g. 'signal.raw', 'task.submitted', 'capability.admitted')."
+    },
+    "source": {
+      "type": "string",
+      "description": "Originating component or collector (e.g. 'cascade', 'verge', 'collector.k8s')."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 timestamp of when the event occurred."
+    },
+    "tenant": {
+      "type": "string",
+      "default": "default",
+      "description": "Tenant identifier for multi-tenant partitioning."
+    },
+    "domain": {
+      "type": "string",
+      "default": "default",
+      "description": "Domain kit identifier (e.g. 'observability-ops')."
+    },
+    "correlation_id": {
+      "type": ["string", "null"],
+      "description": "Correlation ID linking related events across topics."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-specific payload. Shape depends on event_type."
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Optional key-value metadata (tracing, auth context, etc.)."
+    }
+  },
+  "additionalProperties": false
+}

@@ -279,6 +279,24 @@ def create_gateway(
             "error": result.error,
         }
 
+    def _recall_similar(arguments: dict) -> dict:
+        """Phase 3: Cascade memory as the oracle's knowledge base."""
+        try:
+            from verge.oracle import HttpCascadeRecall
+
+            cascade = HttpCascadeRecall()
+            memories = cascade.recall(
+                arguments.get("signal", {}),
+                limit=arguments.get("limit", 10),
+            )
+            return {"memories": memories, "count": len(memories)}
+        except Exception:
+            return {
+                "status": "unavailable",
+                "note": "Cascade recall not reachable; oracle unavailable",
+                "signal_type": arguments.get("signal", {}).get("signal_type"),
+            }
+
     def _list_capabilities(_: dict) -> dict:
         wired = _verge()
         capabilities = []
