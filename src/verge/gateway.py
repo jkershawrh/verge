@@ -117,6 +117,16 @@ TOOL_CATALOG = [
                 "example_input": {"description": "Acceptance example input"},
                 "example_expected": {"description": "Acceptance example expected output"},
                 "tenant": {"type": "string", "description": "Tenant for usage metering (default: 'default')"},
+                "evaluation_card": {
+                    "type": "object",
+                    "description": "Optional evaluation-card reference (locator, not content): {card_digest (64-hex) or card_uri, issued_at (ISO-8601), schema_version}. Carried to the capability manifest; the promotion gate validates it when require_evaluation_cards is enabled. Card content resolves from the registry's local evaluation-cards store.",
+                    "properties": {
+                        "card_digest": {"type": "string"},
+                        "card_uri": {"type": "string"},
+                        "issued_at": {"type": "string"},
+                        "schema_version": {"type": "string"},
+                    },
+                },
                 "include_explanation": {
                     "type": "boolean", "default": False,
                     "description": "Include the transparency explanation: routing, capability, verification evidence, execution metrics, and honesty limits.",
@@ -463,6 +473,13 @@ def create_gateway(
             },
             "provenance": {"origin": "agent", "tenant": tenant, "created_at": now},
         }
+
+        # Optional evaluation-card reference (Phase 2 card-gated
+        # qualification): carried through to the capability manifest,
+        # where the registry's promotion gate validates it. Without this
+        # surface, card-gated qualification is unreachable over MCP.
+        if arguments.get("evaluation_card") is not None:
+            task["evaluation_card"] = arguments["evaluation_card"]
 
         t0 = time.monotonic()
         result = engine.submit(task, now=now, seed=0)

@@ -441,6 +441,12 @@ class VergeEngine:
             },
             "input_schema": task["input_schema"],
             "output_schema": task["output_schema"],
+            # Optional evaluation-card reference (Phase 2): a locator the
+            # registry's promotion gate validates — never card content.
+            **(
+                {"evaluation_card": task["evaluation_card"]}
+                if task.get("evaluation_card") is not None else {}
+            ),
             "semantics": {
                 "description": (
                     f"Compiled from {trace['model']['identity']} trace for "

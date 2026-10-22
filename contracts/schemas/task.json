@@ -40,13 +40,18 @@
     },
     "acceptance": {
       "type": "object",
-      "required": ["properties", "test_cases"],
+      "required": [
+        "properties",
+        "test_cases"
+      ],
       "properties": {
         "properties": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["description"],
+            "required": [
+              "description"
+            ],
             "properties": {
               "description": {
                 "type": "string",
@@ -54,11 +59,19 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["schema", "invariant", "metamorphic", "differential"],
+                "enum": [
+                  "schema",
+                  "invariant",
+                  "metamorphic",
+                  "differential"
+                ],
                 "description": "How the property can be checked."
               },
               "expression": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "description": "Optional machine-checkable form; null means human-language only."
               }
             },
@@ -69,9 +82,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["input"],
+            "required": [
+              "input"
+            ],
             "properties": {
-              "name": {"type": "string"},
+              "name": {
+                "type": "string"
+              },
               "input": {
                 "description": "Example input, must satisfy input_schema."
               },
@@ -87,11 +104,20 @@
     },
     "provenance": {
       "type": "object",
-      "required": ["origin", "created_at"],
+      "required": [
+        "origin",
+        "created_at"
+      ],
       "properties": {
         "origin": {
           "type": "string",
-          "enum": ["user", "agent", "event", "test", "experiment"]
+          "enum": [
+            "user",
+            "agent",
+            "event",
+            "test",
+            "experiment"
+          ]
         },
         "tenant": {
           "type": "string",
@@ -102,7 +128,10 @@
           "format": "date-time"
         },
         "submitted_by_model": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "description": "Identity+revision of the model that submitted this task, if any."
         }
       },
@@ -110,9 +139,58 @@
     },
     "priority": {
       "type": "string",
-      "enum": ["info", "low", "medium", "high", "critical"],
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
       "default": "medium",
       "description": "Maps 1:1 to Cascade severity for the L2 adapter."
+    },
+    "evaluation_card": {
+      "type": "object",
+      "description": "OPTIONAL evaluation-card reference (Phase 2 card-gated qualification): carried through to the capability manifest, where the registry's promotion gate validates it. A locator, not card content.",
+      "required": [
+        "issued_at",
+        "schema_version"
+      ],
+      "properties": {
+        "card_uri": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:\\S+$",
+          "description": "URI of the evaluation card (e.g. https://\u2026 or a local file://\u2026)."
+        },
+        "card_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "The card's self-declared card_sha256 (sha-256 of the canonical card without card_sha256)."
+        },
+        "issued_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the referenced card was issued."
+        },
+        "schema_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Schema version the referenced card claims (e.g. 'fabric.evaluation-card/v1')."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "card_uri"
+          ]
+        },
+        {
+          "required": [
+            "card_digest"
+          ]
+        }
+      ]
     }
   },
   "additionalProperties": false
