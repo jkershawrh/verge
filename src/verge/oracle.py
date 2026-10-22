@@ -169,15 +169,24 @@ class HttpCascadeRecall:
         self._base_url = base_url.rstrip("/")
 
     def recall(self, signal: dict, limit: int = 10) -> list[dict]:
+        """Query Cascade's recall engine.
+
+        Wire contract verified against cascade_compression.service: POST
+        /recall takes a FLAT SignalInput body (signal_type, severity,
+        source, cluster, namespace, content, labels — all defaulted) and
+        returns {"matches": [...], "query_ms": float}. There is no
+        server-side limit parameter; the limit is applied client-side.
+        """
         import json
         import urllib.request
 
         request = urllib.request.Request(
             f"{self._base_url}/recall",
-            data=json.dumps({"signal": signal, "limit": limit}).encode(),
+            data=json.dumps(signal).encode(),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(request, timeout=10) as response:
             data = json.loads(response.read().decode())
-        return data.get("memories", [])
+        matches = data.get("matches", [])
+        return matches[:limit] if limit else matches

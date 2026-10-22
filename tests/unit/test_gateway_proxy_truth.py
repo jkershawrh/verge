@@ -188,7 +188,7 @@ def _cascade_stub(stub_factory):
     """A stub speaking the Cascade service surface the gateway must call."""
     return stub_factory({
         ("GET", "/health"): (200, {"status": "ok"}),
-        ("POST", "/recall"): (200, {"memories": CASCADE_MEMORY}),
+        ("POST", "/recall"): (200, {"matches": CASCADE_MEMORY, "query_ms": 1.2}),
         ("POST", "/cascade"): (200, CASCADE_CLASSIFY_RESPONSE),
         ("GET", "/stats"): (200, CASCADE_STATS_RESPONSE),
     })
@@ -218,8 +218,10 @@ def test_recall_similar_returns_real_memories_from_reachable_cascade(
     recall_bodies = stub.served("POST", "/recall")
     assert recall_bodies, "recall_similar must call the Cascade service"
     sent = json.loads(recall_bodies[0])
-    assert sent["signal"]["signal_type"] == "event_unhealthy"
-    assert sent["limit"] == 5
+    # Real Cascade contract: flat SignalInput body (no envelope, no
+    # server-side limit — verified against cascade_compression.service).
+    assert sent["signal_type"] == "event_unhealthy"
+    assert "limit" not in sent
 
 
 def test_recall_similar_unreachable_cascade_is_honest(
