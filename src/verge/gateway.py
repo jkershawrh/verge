@@ -559,6 +559,32 @@ def create_gateway(
     async def health():
         return _system_status({})
 
+    @app.get("/dashboard")
+    async def dashboard():
+        from verge.dashboard import DASHBOARD_HTML
+        from fastapi.responses import HTMLResponse
+        return HTMLResponse(DASHBOARD_HTML)
+
+    # FastAPI auto-generated API documentation (Swagger UI + ReDoc)
+    @app.get("/docs", include_in_schema=False)
+    async def swagger_docs():
+        from fastapi.openapi.docs import get_swagger_ui_html
+
+        return get_swagger_ui_html(
+            openapi_url="/openapi.json",
+            title="VERGE Platform API",
+            description="Governed AI Agent Platform — MCP + REST API"
+        )
+
+    @app.get("/redoc", include_in_schema=False)
+    async def redoc_docs():
+        from fastapi.openapi.docs import get_redoc_html
+
+        return get_redoc_html(
+            openapi_url="/openapi.json",
+            title="VERGE Platform API"
+        )
+
     @app.post("/mcp")
     async def mcp(request: Request):
         if not _authorized(request):
