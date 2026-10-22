@@ -200,9 +200,13 @@ def classify_task(
             confidence = 0.0
     else:
         source = f"verge-compat-lane@{COMPAT_LANE_VERSION}"
-        # Same agent, same logic — only the orchestration differs.
-        decisions = VergeTaskAgent(known_types).process([task_to_signal(task)])
-        matched = any(d.classification == task_type for d in decisions)
+        # Same logic as VergeTaskAgent.process, inlined: classify when the
+        # signal type is a known task family. Deliberately does NOT build
+        # cascade protocol objects — the compat lane must work without the
+        # cascade_compression package installed (e.g. the container image,
+        # where Cascade is deliberately optional).
+        signal = task_to_signal(task)
+        matched = signal["signal_type"] in known_types
         known = matched
         if not matched:
             hint = None
