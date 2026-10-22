@@ -12,9 +12,10 @@ into persistent, composable, free-to-reuse computation.
 > latency, and computational cost of future tasks without retraining
 > foundation models or sacrificing correctness.
 
-**Status:** Phase 5b — real-model experiments complete, opset v1.2 shipped,
-MCP server live. 880+ tests green across five suites. 14 experiment
-manifests with on-disk evidence. See `EVIDENCE_REGISTER.md` for every claim.
+**Status:** Phase 4 complete — SaaS-ready core. 900 tests green. Unified MCP
+gateway (14 tools), CascadeMemoryOracle (memory-as-oracle), Kafka topic
+design, domain kit provisioning, and the first domain kit (observability-ops).
+See `docs/PRODUCT_ROADMAP.md` for the full 5-phase plan.
 
 ## What it does
 
