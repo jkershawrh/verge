@@ -323,6 +323,16 @@ def create_gateway(
     import hmac
     import os
 
+    # An env-configured root (VERGE_ROOT, as used by python -m verge.gateway)
+    # must drive every sibling path (tokens, domains, access log, events),
+    # not just the registry. Without this, sibling paths fall back to
+    # Path.home(), which is unwritable under OpenShift's arbitrary UIDs and
+    # crashed every authenticated /mcp call with a 500 (TokenStore mkdir).
+    if verge_root is None:
+        env_root = os.environ.get("VERGE_ROOT")
+        if env_root:
+            verge_root = Path(env_root)
+
     app = FastAPI(title="verge-gateway", version="0.1.0")
 
     # --- lazy component wiring ---
