@@ -180,6 +180,26 @@ TOOL_CATALOG = [
         "description": "Health of all platform components.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    # --- Domain Kit Management (Phase 5) ---
+    {
+        "name": "provision_domain",
+        "description": "Provision a new domain from a kit definition. Creates oracle config, prompt template, collectors, and bootstrap.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["kit"],
+            "properties": {
+                "kit": {
+                    "type": "object",
+                    "description": "Domain kit definition (metadata + spec)",
+                },
+            },
+        },
+    },
+    {
+        "name": "list_domains",
+        "description": "List all provisioned domains.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
 ]
 
 
@@ -426,6 +446,43 @@ def create_gateway(
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
 
+    def _provision_domain(arguments: dict) -> dict:
+        """Phase 5: self-service domain kit provisioning."""
+        kit = arguments.get("kit", {})
+        if not isinstance(kit, dict) or "metadata" not in kit or "spec" not in kit:
+            return {"error": "invalid kit: must have metadata and spec"}
+        name = kit["metadata"].get("name")
+        if not name:
+            return {"error": "invalid kit: metadata.name is required"}
+        try:
+            provisioner = _state.get("provisioner")
+            if provisioner is None:
+                from verge.domain_kit import DomainKitProvisioner
+
+                provisioner = DomainKitProvisioner(
+                    platform_root=verge_root.parent / "domains"
+                    if verge_root else Path.home() / ".verge-domains"
+                )
+                _state["provisioner"] = provisioner
+            return provisioner.provision(kit)
+        except Exception as exc:
+            return {"error": f"provisioning failed: {exc}"}
+
+    def _list_domains(_: dict) -> dict:
+        try:
+            provisioner = _state.get("provisioner")
+            if provisioner is None:
+                from verge.domain_kit import DomainKitProvisioner
+
+                provisioner = DomainKitProvisioner(
+                    platform_root=verge_root.parent / "domains"
+                    if verge_root else Path.home() / ".verge-domains"
+                )
+                _state["provisioner"] = provisioner
+            return {"domains": provisioner.list_domains()}
+        except Exception as exc:
+            return {"domains": [], "error": str(exc)}
+
     handlers = {
         "submit_task": _submit_task,
         "list_capabilities": _list_capabilities,
@@ -440,6 +497,8 @@ def create_gateway(
         "verify_receipt": _verify_receipt,
         "chain_status": _chain_status,
         "system_status": _system_status,
+        "provision_domain": _provision_domain,
+        "list_domains": _list_domains,
     }
 
     # --- auth ---
