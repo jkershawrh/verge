@@ -13,7 +13,7 @@ into persistent, composable, free-to-reuse computation.
 > foundation models or sacrificing correctness.
 
 **Status:** Phase 4 complete — SaaS-ready core. 900 tests green. Unified MCP
-gateway (14 tools), CascadeMemoryOracle (memory-as-oracle), Kafka topic
+gateway (23 tools), CascadeMemoryOracle (memory-as-oracle), Kafka topic
 design, domain kit provisioning, and the first domain kit (observability-ops).
 See `docs/PRODUCT_ROADMAP.md` for the full 5-phase plan.
 

@@ -4,12 +4,18 @@ One MCP endpoint for the entire governed AI stack. Agents call these tools;
 the system handles routing, verification, execution, governance, and audit
 behind the scenes.
 
-Tools are grouped by function. Each tool proxies to the component that
-implements it. The gateway adds:
+Tools are grouped by function. Each tool either proxies to the component
+that implements it (performing the real call and returning its actual
+data) or states honestly that no such endpoint exists — never a bare
+"available" note. The gateway adds:
   - Bearer-token authn (fail-closed without VERGE_MCP_TOKEN)
   - Per-tool usage metering (cost attribution)
   - Component health aggregation (system_status)
   - Graceful degradation (a component being down doesn't kill the gateway)
+
+Service base URLs are env-configurable so deployments can point at real
+services: VERGE_CASCADE_URL (default http://localhost:8090) and
+VERGE_EVALCARDS_URL (default http://localhost:18080).
 
 Run: VERGE_MCP_TOKEN=<token> uv run python -m verge.gateway
 """
@@ -32,7 +38,7 @@ TOOL_CATALOG = [
     # --- Qualification & Model Selection ---
     {
         "name": "qualify_model",
-        "description": "Check whether a model is qualified for a task class. Returns pass-all@k, Wilson intervals, and construct statement.",
+        "description": "Check whether a model is qualified for a task class. Honest status: not_implemented — eval-cards exposes no qualification-lookup endpoint; summarize an evaluation card for the model instead.",
         "inputSchema": {
             "type": "object",
             "required": ["model", "task_class"],
@@ -64,7 +70,7 @@ TOOL_CATALOG = [
     # --- Routing & Inference Avoidance ---
     {
         "name": "classify_signal",
-        "description": "Classify a signal using the Cascade pipeline. Returns the classification label, confidence, and routing decision.",
+        "description": "Run a signal through the real Cascade pipeline (POST /cascade). Returns the service's routing outcome: compression decision, survivors needing attention, and triage tags.",
         "inputSchema": {
             "type": "object",
             "required": ["signal"],
@@ -87,7 +93,7 @@ TOOL_CATALOG = [
     },
     {
         "name": "should_invoke_llm",
-        "description": "Check whether a signal requires LLM invocation or can be handled by cached rules/capabilities.",
+        "description": "Check whether a signal requires LLM invocation or can be handled by cached rules/capabilities. Decided from Cascade's live stats (GET /stats): an activated deterministic agent for the signal's type means skip; basis disclosed in the response.",
         "inputSchema": {
             "type": "object",
             "required": ["signal"],
@@ -355,27 +361,80 @@ def create_gateway(
             _state["verge"] = wired
         return _state["verge"]
 
+    def _cascade_base_url() -> str:
+        """Cascade service base URL (VERGE_CASCADE_URL; localhost default).
+
+        Read per call so deployments (and tests) can point the gateway
+        at a real service without rebuilding the app.
+        """
+        return os.environ.get(
+            "VERGE_CASCADE_URL", "http://localhost:8090"
+        ).rstrip("/")
+
+    def _evalcards_base_url() -> str:
+        """eval-cards service base URL (VERGE_EVALCARDS_URL; localhost default)."""
+        return os.environ.get(
+            "VERGE_EVALCARDS_URL", "http://localhost:18080"
+        ).rstrip("/")
+
     def _cascade_available() -> bool:
         import urllib.request
 
         try:
             with urllib.request.urlopen(
-                "http://localhost:8090/health", timeout=2
+                f"{_cascade_base_url()}/health", timeout=2
             ) as r:
                 return r.status == 200
         except Exception:
             return False
 
     def _evalcards_available() -> bool:
+        """Health-check the configured eval-cards service.
+
+        eval-cards (mcp_server.py) serves /healthz with a JSON body
+        ``{"ready": true}`` — it has no /health route. The body is
+        checked, not just the status code, because port 18080 is also
+        the ARE ledger REST default in this ecosystem and that service
+        answers /healthz with plain "ok": a bare 200 must not be
+        reported as "eval_cards: ok".
+        """
         import urllib.request
 
         try:
             with urllib.request.urlopen(
-                "http://localhost:18080/health", timeout=2
+                f"{_evalcards_base_url()}/healthz", timeout=2
             ) as r:
-                return r.status == 200
+                if r.status != 200:
+                    return False
+                body = json.loads(r.read().decode())
+                return body.get("ready") is True
         except Exception:
             return False
+
+    def _cascade_call(
+        method: str, path: str, payload: dict | None = None,
+        timeout: float = 10.0,
+    ) -> dict:
+        """One honest HTTP call to the configured Cascade service.
+
+        Mirrors verge.oracle.HttpCascadeRecall's style: urllib, JSON
+        in/out, bounded timeout. Any failure raises to the caller,
+        which reports an honest "unavailable" — never fabricated data.
+        """
+        import urllib.request
+
+        url = f"{_cascade_base_url()}{path}"
+        if method == "POST":
+            request = urllib.request.Request(
+                url,
+                data=json.dumps(payload or {}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+        else:
+            request = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode())
 
     # --- tool handlers ---
     def _submit_task(arguments: dict) -> dict:
@@ -448,7 +507,7 @@ def create_gateway(
         try:
             from verge.oracle import HttpCascadeRecall
 
-            cascade = HttpCascadeRecall()
+            cascade = HttpCascadeRecall(base_url=_cascade_base_url())
             memories = cascade.recall(
                 arguments.get("signal", {}),
                 limit=arguments.get("limit", 10),
@@ -504,40 +563,95 @@ def create_gateway(
         }
 
     def _qualify_model(arguments: dict) -> dict:
-        # Proxy to eval-cards if available; otherwise return stub
-        if _evalcards_available():
-            return {"status": "available", "note": "proxy to eval-cards MCP"}
+        """Honest status: eval-cards has no qualification-lookup endpoint.
+
+        The eval-cards MCP surface (validate/summarize/notarize
+        evaluation cards, verify receipts, chain status) cannot answer
+        "is model X qualified for task class Y" — there is no endpoint
+        to call, so this tool says so instead of pretending to proxy.
+        To check a model, obtain its evaluation card and summarize it.
+        """
         return {
-            "status": "unavailable",
-            "note": "eval-cards service not reachable; deploy on infra01 or run locally",
+            "status": "not_implemented",
+            "note": (
+                "eval-cards exposes no model-qualification lookup; its MCP "
+                "surface validates, summarizes and notarizes evaluation "
+                "cards. Provide a card for this model/task class instead."
+            ),
             "model": arguments.get("model"),
             "task_class": arguments.get("task_class"),
         }
 
     def _classify_signal(arguments: dict) -> dict:
-        if _cascade_available():
-            return {"status": "available", "note": "proxy to Cascade API"}
-        return {
-            "status": "unavailable",
-            "note": "Cascade service not reachable; deploy or run locally on :8090",
-            "signal_type": arguments.get("signal", {}).get("signal_type"),
-        }
+        """Classify a signal through the real Cascade pipeline.
 
-    def _recall_similar(arguments: dict) -> dict:
-        if _cascade_available():
-            return {"status": "available", "note": "proxy to Cascade recall API"}
-        return {
-            "status": "unavailable",
-            "note": "Cascade memory not reachable; oracle unavailable without Cascade",
-        }
+        POSTs the signal to Cascade's /cascade endpoint and returns the
+        service's actual response (compression decision, survivors
+        needing attention, triage tags). Unreachable service → honest
+        "unavailable"; never a bare "available" note.
+        """
+        signal = arguments.get("signal", {})
+        try:
+            return _cascade_call("POST", "/cascade", {"signals": [signal]})
+        except Exception:
+            return {
+                "status": "unavailable",
+                "note": "Cascade service not reachable; classification unavailable",
+                "signal_type": signal.get("signal_type"),
+            }
 
     def _should_invoke_llm(arguments: dict) -> dict:
-        if _cascade_available():
-            return {"status": "available", "note": "proxy to Cascade compression stats"}
+        """Decide LLM invocation from Cascade's real agent stats.
+
+        GETs /stats and checks whether Cascade currently has an
+        activated deterministic agent for the signal's type: an
+        activated agent compresses that type without a model, so the
+        decision is "skip"; otherwise "invoke". The basis is disclosed
+        — this is a type-level policy read from live service state,
+        not a per-signal classification (classify_signal does that).
+        """
+        signal = arguments.get("signal", {})
+        signal_type = signal.get("signal_type")
+        try:
+            stats = _cascade_call("GET", "/stats")
+        except Exception:
+            return {
+                "status": "unavailable",
+                "note": "Cascade not reachable; defaulting to 'invoke' (fail-open for routing, fail-closed for execution)",
+                "decision": "invoke",
+            }
+        llm = stats.get("llm")
+        if not isinstance(llm, dict):
+            return {
+                "status": "unavailable",
+                "note": "Cascade reachable but stats not ready; defaulting to 'invoke'",
+                "decision": "invoke",
+            }
+        activated = set(llm.get("activated_types") or [])
+        if signal_type and signal_type in activated:
+            return {
+                "decision": "skip",
+                "reason": (
+                    f"Cascade has an activated deterministic agent for "
+                    f"signal_type '{signal_type}'; the type is handled by "
+                    f"cached rules without an LLM"
+                ),
+                "basis": "cascade_activated_agents",
+                "signal_type": signal_type,
+                "activated_types": sorted(activated),
+            }
+        reason = (
+            f"No activated deterministic agent for signal_type "
+            f"'{signal_type}'; the signal needs model attention"
+            if signal_type
+            else "No signal_type given; cannot match an activated agent"
+        )
         return {
-            "status": "unavailable",
-            "note": "Cascade not reachable; defaulting to 'invoke' (fail-open for routing, fail-closed for execution)",
             "decision": "invoke",
+            "reason": reason,
+            "basis": "cascade_activated_agents",
+            "signal_type": signal_type,
+            "activated_types": sorted(activated),
         }
 
     def _check_authority(arguments: dict) -> dict:
@@ -1055,6 +1169,7 @@ def create_gateway(
         "governed_decide": _governed_decide,
         "score_value": _score_value,
         "consume_events": _consume_events,
+        "explain_capability": _explain_capability,
     }
 
     # --- auth ---

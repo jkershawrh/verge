@@ -210,6 +210,6 @@ See REPRODUCING.md in the repository. Everything runs on a single laptop.
 ## 9. Status
 
 Phases 0–5a complete; the platform includes a unified MCP gateway
-(14 tools), a Cascade-memory oracle (verification without hand-written
+(23 tools), a Cascade-memory oracle (verification without hand-written
 test cases), Kafka topic design, domain kit provisioning, and a five-phase
 product roadmap. The full decision trail is in DECISION_LOG.md.
