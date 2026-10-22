@@ -284,7 +284,8 @@ def main() -> None:
                                / ".verge-registry"))
     root.mkdir(parents=True, exist_ok=True)
     application = create_app(registry_root=root, token=token)
-    uvicorn.run(application, host="127.0.0.1",
+    host = os.environ.get("VERGE_HOST", "0.0.0.0")
+    uvicorn.run(application, host=host,
                 port=int(os.environ.get("VERGE_MCP_PORT", "8790")))
 
 

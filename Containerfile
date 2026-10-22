@@ -17,19 +17,19 @@ COPY rubric ./rubric
 RUN uv sync --frozen --no-dev --no-install-project && \
     uv pip install --python .venv/bin/python .
 
-# Non-root user
+# Non-root user + data directory (create BEFORE switching user)
 RUN useradd --create-home --uid 1000 verge && \
-    chown -R verge:verge /app
+    mkdir -p /data && \
+    chown -R verge:verge /app /data
 USER verge
 
 # Persistent data directory
 ENV VERGE_ROOT=/data
-RUN mkdir -p /data
 VOLUME ["/data"]
 
 # VERGE_MCP_TOKEN is REQUIRED (fail-closed)
 # Bind a Secret to it in the deployment
-EXPOSE 8791
+EXPOSE 8790 8791
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

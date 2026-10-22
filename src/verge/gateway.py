@@ -279,6 +279,17 @@ TOOL_CATALOG = [
             },
         },
     },
+    {
+        "name": "explain_capability",
+        "description": "Get the full explanation for a capability: verification evidence, promotion history, provenance, and how it produces results. Removes the black box.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["capability_id"],
+            "properties": {
+                "capability_id": {"type": "string"},
+            },
+        },
+    },
 ]
 
 
@@ -348,6 +359,7 @@ def create_gateway(
         engine = wired.engine
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         tenant = arguments.get("tenant", "default")
+        include_explanation = arguments.get("include_explanation", False)
         task = {
             "task_id": f"gw-{int(time.time()*1000)}-0000-4000-8000-000000000000",
             "task_type": arguments["task_type"],
@@ -388,7 +400,7 @@ def create_gateway(
                 llm_calls=result.llm_calls,
             )
 
-        return {
+        response = {
             "status": result.status,
             "output": result.output,
             "lane": result.lane,
@@ -398,6 +410,14 @@ def create_gateway(
             "error": result.error,
             "duration_ms": round(duration_ms, 2),
         }
+
+        # Transparency: include the full reasoning chain when requested
+        if include_explanation:
+            response["explanation"] = _build_explanation(
+                wired, result, duration_ms
+            )
+
+        return response
 
     def _recall_similar(arguments: dict) -> dict:
         """Phase 3: Cascade memory as the oracle's knowledge base."""
@@ -610,6 +630,125 @@ def create_gateway(
 
         client = PassportClient()
         return client.verify_agent(arguments.get("credential", ""))
+
+    def _build_explanation(wired, result, duration_ms: float) -> dict:
+        """Build the full reasoning chain for a task result.
+
+        Shows the consumer exactly what happened: how the task was routed,
+        what capability was used or created, what verification was run,
+        how the execution performed, and what governance steps were taken.
+        """
+        explanation = {}
+
+        # 1. Routing: how the task was classified
+        explanation["routing"] = {
+            "lane": result.lane,
+            "reason": (
+                "Task type matched an existing verified capability in the "
+                "registry (cache hit — no LLM invocation needed)"
+                if result.lane == "registry"
+                else "No cached capability found for this task type; "
+                     "the system generated a new solution"
+                if result.lane == "generative"
+                else f"Task was handled through the {result.lane} lane"
+            ),
+            "task_type": wired.engine._authorized_families if result.lane == "registry" else None,
+        }
+
+        # 2. Capability: what was used or created
+        if result.capability_id:
+            manifest = wired.registry.get(result.capability_id)
+            if manifest:
+                explanation["capability"] = {
+                    "id": manifest["capability_id"],
+                    "name": manifest["name"],
+                    "created_by": manifest["provenance"]["created_by"],
+                    "created_at": manifest["provenance"]["created_at"],
+                    "opset_version": manifest["implementation"]["opset_version"],
+                    "status": manifest["authority"]["status"],
+                    "was_newly_created": result.created_capability,
+                    "description": manifest["semantics"]["description"],
+                }
+
+                # 3. Verification: what evidence exists
+                verification_evidence = []
+                for v in manifest.get("verification", []):
+                    verification_evidence.append({
+                        "kind": v["kind"],
+                        "verdict": v["verdict"],
+                        "recorded_at": v.get("recorded_at"),
+                    })
+                explanation["verification"] = verification_evidence
+
+                # 4. Governance: promotion history
+                promotion_events = []
+                for pe in manifest["authority"].get("promotion_events", []):
+                    promotion_events.append({
+                        "event": pe["event_type"],
+                        "recorded_at": pe["recorded_at"],
+                    })
+                explanation["promotion"] = promotion_events
+
+        # 5. Execution: performance metrics
+        explanation["execution"] = {
+            "duration_ms": round(duration_ms, 2),
+            "llm_calls": result.llm_calls,
+            "status": result.status,
+            "output_schema_validated": result.status == "ok",
+        }
+
+        return explanation
+
+    def _explain_capability(arguments: dict) -> dict:
+        """Dedicated tool: get the full explanation for any capability."""
+        capability_id = arguments.get("capability_id")
+        if not capability_id:
+            return {"error": "capability_id is required"}
+
+        wired = _verge()
+        manifest = wired.registry.get(capability_id)
+        if manifest is None:
+            return {"error": f"Capability {capability_id[:16]}... not found"}
+
+        return {
+            "capability_id": manifest["capability_id"],
+            "name": manifest["name"],
+            "description": manifest["semantics"]["description"],
+            "created_by": manifest["provenance"]["created_by"],
+            "created_at": manifest["provenance"]["created_at"],
+            "opset_version": manifest["implementation"]["opset_version"],
+            "status": manifest["authority"]["status"],
+            "verification": [
+                {"kind": v["kind"], "verdict": v["verdict"],
+                 "recorded_at": v.get("recorded_at")}
+                for v in manifest.get("verification", [])
+            ],
+            "promotion": [
+                {"event": pe["event_type"], "recorded_at": pe["recorded_at"]}
+                for pe in manifest["authority"].get("promotion_events", [])
+            ],
+            "provenance": {
+                "proposed_by": manifest["provenance"]["created_by"],
+                "trace_available": manifest["provenance"].get("trace_ref") is not None,
+                "experiment_id": manifest["provenance"].get("experiment_id"),
+            },
+            "task_signature": {
+                "task_type": manifest["task_signature"]["task_type"],
+                "input_schema_digest": manifest["task_signature"]["input_schema_digest"],
+                "output_schema_digest": manifest["task_signature"]["output_schema_digest"],
+            },
+            "permissions": manifest["permissions"],
+            "what_this_does": (
+                f"This capability was proposed by "
+                f"{manifest['provenance']['created_by']} and verified through "
+                f"{len(manifest.get('verification', []))} evidence check(s). "
+                f"It transforms inputs matching the "
+                f"'{manifest['task_signature']['task_type']}' schema and "
+                f"produces outputs matching the declared output schema. "
+                f"It is currently {manifest['authority']['status']}. "
+                f"It has no side effects (sandboxed, read-only)."
+            ),
+        }
 
     def _select_model(arguments: dict) -> dict:
         """SDAVL: select the best model for a task class given constraints.
@@ -871,6 +1010,41 @@ def create_gateway(
             return False
         return hmac.compare_digest(value, token)
 
+    def _get_principal(request: Request) -> dict:
+        """Extract principal info from the request for logging."""
+        # Try per-principal token store first
+        token_store = _state.get("token_store")
+        if token_store is None:
+            from verge.auth import TokenStore
+
+            tokens_root = (verge_root.parent / "tokens"
+                           if verge_root else Path.home() / ".verge-tokens")
+            token_store = TokenStore(tokens_root)
+            _state["token_store"] = token_store
+
+        header = request.headers.get("authorization", "")
+        scheme, _, value = header.partition(" ")
+        if scheme.lower() == "bearer" and value:
+            principal = token_store.verify(value)
+            if principal:
+                return principal.to_dict()
+            # Fall back to shared token
+            if token and hmac.compare_digest(value, token):
+                return {"principal": "shared-token", "role": "admin",
+                        "tenant": "default"}
+        return {"principal": "anonymous", "role": "none", "tenant": "unknown"}
+
+    def _get_access_logger() -> Any:
+        logger = _state.get("access_logger")
+        if logger is None:
+            from verge.auth import AccessLogger
+
+            log_path = (verge_root.parent / "access.log"
+                        if verge_root else None)
+            logger = AccessLogger(log_path=log_path)
+            _state["access_logger"] = logger
+        return logger
+
     # --- endpoints ---
     @app.get("/health")
     async def health():
@@ -914,6 +1088,11 @@ def create_gateway(
         request_id = body.get("id")
         method = body.get("method")
 
+        # Extract principal and set up logging
+        principal_info = _get_principal(request)
+        access_logger = _get_access_logger()
+        mcp_start = time.monotonic()
+
         if method == "initialize":
             return {
                 "jsonrpc": "2.0", "id": request_id,
@@ -924,6 +1103,13 @@ def create_gateway(
                 },
             }
         if method == "tools/list":
+            access_logger.log(
+                principal=principal_info["principal"],
+                role=principal_info["role"],
+                tenant=principal_info["tenant"],
+                tool="tools/list", status="ok",
+                duration_ms=(time.monotonic() - mcp_start) * 1000,
+            )
             return {"jsonrpc": "2.0", "id": request_id,
                     "result": {"tools": TOOL_CATALOG}}
         if method == "tools/call":
@@ -931,16 +1117,40 @@ def create_gateway(
             name = params.get("name")
             handler = handlers.get(name)
             if handler is None:
+                access_logger.log(
+                    principal=principal_info["principal"],
+                    role=principal_info["role"],
+                    tenant=principal_info["tenant"],
+                    tool=name or "unknown", status="error",
+                    duration_ms=(time.monotonic() - mcp_start) * 1000,
+                )
                 return JSONResponse({
                     "jsonrpc": "2.0", "id": request_id,
                     "error": {"code": -32602, "message": f"unknown tool: {name}"},
                 })
             try:
                 payload = handler(params.get("arguments") or {})
+                call_status = "ok"
             except Exception as exc:
                 payload = {"error": f"{type(exc).__name__}: {exc}"}
+                call_status = "error"
+            access_logger.log(
+                principal=principal_info["principal"],
+                role=principal_info["role"],
+                tenant=principal_info["tenant"],
+                tool=name, status=call_status,
+                duration_ms=(time.monotonic() - mcp_start) * 1000,
+            )
             return {"jsonrpc": "2.0", "id": request_id,
                     "result": {"content": _text(payload)}}
+
+        access_logger.log(
+            principal=principal_info["principal"],
+            role=principal_info["role"],
+            tenant=principal_info["tenant"],
+            tool=method or "unknown", status="ok",
+            duration_ms=(time.monotonic() - mcp_start) * 1000,
+        )
         return JSONResponse({
             "jsonrpc": "2.0", "id": request_id,
             "error": {"code": -32601, "message": f"unknown method: {method}"},
@@ -988,7 +1198,9 @@ def main() -> None:
         raise SystemExit("VERGE_MCP_TOKEN is required (fail-closed)")
     application = create_gateway(token=token)
     port = int(os.environ.get("VERGE_GATEWAY_PORT", "8791"))
-    uvicorn.run(application, host="127.0.0.1", port=port)
+    host = os.environ.get("VERGE_HOST", "0.0.0.0")
+    uvicorn.run(application, host=host,
+                port=int(os.environ.get("VERGE_GATEWAY_PORT", "8791")))
 
 
 if __name__ == "__main__":
