@@ -110,6 +110,11 @@ TOOL_CATALOG = [
                 "output_schema": {"type": "object"},
                 "example_input": {"description": "Acceptance example input"},
                 "example_expected": {"description": "Acceptance example expected output"},
+                "tenant": {"type": "string", "description": "Tenant for usage metering (default: 'default')"},
+                "include_explanation": {
+                    "type": "boolean", "default": False,
+                    "description": "Include the transparency explanation: routing, capability, verification evidence, execution metrics, and honesty limits.",
+                },
             },
         },
     },
@@ -301,11 +306,20 @@ def create_gateway(
     *,
     verge_root: Path | None = None,
     token: str | None = None,
+    rate_limit_max_calls: int = 100,
+    rate_limit_window_seconds: float = 60.0,
 ) -> FastAPI:
     """Build the unified MCP gateway.
 
     Components are wired lazily — a component being unavailable degrades
-    its tools to error results, never crashes the gateway."""
+    its tools to error results, never crashes the gateway.
+
+    Rate limiting: every tools/call request is limited to
+    ``rate_limit_max_calls`` per ``rate_limit_window_seconds`` seconds per
+    (tenant, tool). The tenant is taken from the authenticated principal,
+    so a client cannot buy itself a fresh budget by claiming one.
+    Exhausted budgets get a JSON-RPC error carrying ``retry_after_seconds``.
+    """
     import hmac
     import os
 
@@ -640,6 +654,12 @@ def create_gateway(
         """
         explanation = {}
 
+        # Verification evidence: what checks back this result. Starts
+        # empty and is filled in below when a capability manifest exists —
+        # an absent manifest means no verification evidence, which is
+        # itself information.
+        explanation["verification"] = []
+
         # 1. Routing: how the task was classified
         explanation["routing"] = {
             "lane": result.lane,
@@ -696,6 +716,33 @@ def create_gateway(
             "status": result.status,
             "output_schema_validated": result.status == "ok",
         }
+
+        # 6. Honesty (mandatory): what this evidence does NOT establish.
+        # Verification here is empirical confidence over tested inputs —
+        # never a formal correctness proof.
+        explanation["what_this_does_not_prove"] = [
+            "Passing verification is empirical evidence over the tested "
+            "inputs, not a formal proof of correctness on all possible "
+            "inputs.",
+            "Successful execution and passing tests do not prove semantic "
+            "equivalence with the intended behavior beyond the declared "
+            "acceptance cases.",
+            "Verification is independent of authorization: a verified "
+            "capability is not thereby permitted to act.",
+        ]
+
+        # 7. Assumptions this result rests on
+        explanation["assumptions"] = [
+            "The declared input/output schemas accurately describe the "
+            "task's data shape.",
+            "The acceptance example is representative of the task's input "
+            "domain; inputs outside the generated and adversarial case "
+            "distributions are not covered by this evidence.",
+            "The capability executes in a sandbox with no side effects, "
+            "no network access and no filesystem writes.",
+            "duration_ms is a single wall-clock measurement without a "
+            "confidence interval.",
+        ]
 
         return explanation
 
@@ -1045,6 +1092,80 @@ def create_gateway(
             _state["access_logger"] = logger
         return logger
 
+    def _get_rate_limiter() -> Any:
+        limiter = _state.get("rate_limiter")
+        if limiter is None:
+            from verge.saas import RateLimiter
+
+            limiter = RateLimiter(
+                max_calls=rate_limit_max_calls,
+                window_seconds=rate_limit_window_seconds,
+            )
+            _state["rate_limiter"] = limiter
+        return limiter
+
+    def _prometheus_metrics() -> str:
+        """Render gateway metrics in Prometheus text exposition format.
+
+        No prometheus_client dependency — the surface is small enough to
+        format by hand. Sources: AccessLogger (request counters, duration
+        histogram), UsageTracker (cache hits, LLM calls avoided) and the
+        capability registry (gauge).
+        """
+        entries = _get_access_logger().recent(limit=1_000_000)
+        lines: list[str] = []
+
+        # Requests by (tool, status) — from the access log
+        counts: dict[tuple[str, str], int] = {}
+        for entry in entries:
+            key = (entry.get("tool", "unknown"), entry.get("status", "unknown"))
+            counts[key] = counts.get(key, 0) + 1
+        lines.append("# TYPE verge_requests_total counter")
+        for (tool, status), count in sorted(counts.items()):
+            lines.append(
+                f'verge_requests_total{{tool="{tool}",status="{status}"}} {count}'
+            )
+
+        # Request duration histogram (cumulative buckets, milliseconds)
+        durations = [float(e.get("duration_ms", 0.0)) for e in entries]
+        lines.append("# TYPE verge_request_duration_ms histogram")
+        for bound in (100, 500, 1000):
+            below = sum(1 for d in durations if d <= bound)
+            lines.append(
+                f'verge_request_duration_ms_bucket{{le="{bound}"}} {below}'
+            )
+        lines.append(
+            f'verge_request_duration_ms_bucket{{le="+Inf"}} {len(durations)}'
+        )
+        lines.append(f"verge_request_duration_ms_sum {sum(durations):.2f}")
+        lines.append(f"verge_request_duration_ms_count {len(durations)}")
+
+        # Cache hits and LLM calls avoided — from the usage tracker
+        cache_hits = 0
+        llm_calls_avoided = 0
+        tracker = _state.get("usage_tracker")
+        if tracker is not None:
+            for tenant in tracker.all_tenants():
+                summary = tracker.tenant_summary(tenant)
+                cache_hits += round(
+                    summary["cache_hit_rate"] * summary["total_executions"]
+                )
+                llm_calls_avoided += summary["llm_calls_avoided"]
+        lines.append("# TYPE verge_cache_hits_total counter")
+        lines.append(f"verge_cache_hits_total {cache_hits}")
+        lines.append("# TYPE verge_llm_calls_avoided_total counter")
+        lines.append(f"verge_llm_calls_avoided_total {llm_calls_avoided}")
+
+        # Capability count (gauge) — 0 when the registry is unavailable
+        try:
+            capability_count = len(_list_capabilities({})["capabilities"])
+        except Exception:
+            capability_count = 0
+        lines.append("# TYPE verge_capabilities gauge")
+        lines.append(f"verge_capabilities {capability_count}")
+
+        return "\n".join(lines) + "\n"
+
     # --- endpoints ---
     @app.get("/health")
     async def health():
@@ -1074,6 +1195,16 @@ def create_gateway(
         return get_redoc_html(
             openapi_url="/openapi.json",
             title="VERGE Platform API"
+        )
+
+    @app.get("/metrics")
+    async def metrics():
+        """Prometheus scrape endpoint (open for probes, like /health)."""
+        from fastapi.responses import Response
+
+        return Response(
+            content=_prometheus_metrics(),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
         )
 
     @app.post("/mcp")
@@ -1115,6 +1246,41 @@ def create_gateway(
         if method == "tools/call":
             params = body.get("params") or {}
             name = params.get("name")
+
+            # Rate limit BEFORE processing: per-(tenant, tool) sliding
+            # window. The tenant comes from the authenticated principal,
+            # so a client cannot claim itself a fresh budget.
+            rate = _get_rate_limiter().check_with_details(
+                principal_info["tenant"], name or "unknown"
+            )
+            if not rate["allowed"]:
+                access_logger.log(
+                    principal=principal_info["principal"],
+                    role=principal_info["role"],
+                    tenant=principal_info["tenant"],
+                    tool=name or "unknown", status="rate_limited",
+                    duration_ms=(time.monotonic() - mcp_start) * 1000,
+                )
+                return JSONResponse({
+                    "jsonrpc": "2.0", "id": request_id,
+                    "error": {
+                        "code": -32000,
+                        "message": (
+                            f"rate limit exceeded: {rate['max_calls']} calls "
+                            f"per {rate_limit_window_seconds:g}s allowed for "
+                            f"tenant '{principal_info['tenant']}' on tool "
+                            f"'{name or 'unknown'}'"
+                        ),
+                        "data": {
+                            "retry_after_seconds": rate["retry_after_seconds"],
+                            "calls_in_window": rate["calls_in_window"],
+                            "max_calls": rate["max_calls"],
+                            "window_seconds": rate_limit_window_seconds,
+                            "tenant": principal_info["tenant"],
+                            "tool": name or "unknown",
+                        },
+                    },
+                })
             handler = handlers.get(name)
             if handler is None:
                 access_logger.log(
