@@ -881,7 +881,7 @@ def create_gateway(
         if manifest is None:
             return {"error": f"Capability {capability_id[:16]}... not found"}
 
-        return {
+        explanation = {
             "capability_id": manifest["capability_id"],
             "name": manifest["name"],
             "description": manifest["semantics"]["description"],
@@ -909,17 +909,52 @@ def create_gateway(
                 "output_schema_digest": manifest["task_signature"]["output_schema_digest"],
             },
             "permissions": manifest["permissions"],
-            "what_this_does": (
-                f"This capability was proposed by "
-                f"{manifest['provenance']['created_by']} and verified through "
-                f"{len(manifest.get('verification', []))} evidence check(s). "
-                f"It transforms inputs matching the "
-                f"'{manifest['task_signature']['task_type']}' schema and "
-                f"produces outputs matching the declared output schema. "
-                f"It is currently {manifest['authority']['status']}. "
-                f"It has no side effects (sandboxed, read-only)."
-            ),
         }
+
+        # Phase 2 pilot: the evaluation-card qualification reference and
+        # its verification state, when the manifest carries one.
+        card_reference = manifest.get("evaluation_card")
+        if card_reference is not None:
+            state = wired.registry.evaluation_card_state(capability_id) or {
+                "card_required": False,
+                "card_present": True,
+                "card_structurally_valid": False,
+                "card_verified": False,
+            }
+            explanation["evaluation_card"] = {
+                "reference": {
+                    key: card_reference[key]
+                    for key in (
+                        "card_uri", "card_digest", "issued_at", "schema_version"
+                    )
+                    if key in card_reference
+                },
+                "verification": {
+                    "required_by_policy": state["card_required"],
+                    "structurally_valid": state["card_structurally_valid"],
+                    "content_verified": state["card_verified"],
+                    "note": (
+                        "Reference checked structurally (locator shape, "
+                        "digest format). Content verification is light "
+                        "(essential evaluation-card-v1 fields + card_sha256 "
+                        "binding) and only when the card is locally "
+                        "available; an unverified card is reported as "
+                        "such, never guessed."
+                    ),
+                },
+            }
+
+        explanation["what_this_does"] = (
+            f"This capability was proposed by "
+            f"{manifest['provenance']['created_by']} and verified through "
+            f"{len(manifest.get('verification', []))} evidence check(s). "
+            f"It transforms inputs matching the "
+            f"'{manifest['task_signature']['task_type']}' schema and "
+            f"produces outputs matching the declared output schema. "
+            f"It is currently {manifest['authority']['status']}. "
+            f"It has no side effects (sandboxed, read-only)."
+        )
+        return explanation
 
     def _select_model(arguments: dict) -> dict:
         """SDAVL: select the best model for a task class given constraints.

@@ -20,6 +20,7 @@ tampered manifest projection cannot resurrect a revoked capability.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,6 +75,15 @@ def _restamp(record: dict, now: str | None) -> dict:
     return {"evidence_id": digest_json(body), **body}
 
 
+def _require_evaluation_cards_from_env() -> bool:
+    """Pilot flag (default False): VERGE_REQUIRE_EVALUATION_CARDS in
+    {'1', 'true', 'yes', 'on'} (case-insensitive) makes the promotion
+    lifecycle require evaluation cards for qualification."""
+    return os.environ.get(
+        "VERGE_REQUIRE_EVALUATION_CARDS", ""
+    ).strip().lower() in ("1", "true", "yes", "on")
+
+
 def build_engine(
     *,
     root: Path,
@@ -82,6 +92,7 @@ def build_engine(
     policy_id: str = "policy:default@1",
     verify_n_cases: int = 50,
     selection_policy: Any | None = None,
+    require_evaluation_cards: bool | None = None,
 ) -> WiredEngine:
     from verge.backends import make_alpha
     from verge.backends.families import FAMILIES
@@ -103,7 +114,14 @@ def build_engine(
     )
     from verge.verification.adversarial import adversarial_cases
 
-    registry = CapabilityRegistry(root)
+    registry = CapabilityRegistry(
+        root,
+        require_evaluation_cards=(
+            _require_evaluation_cards_from_env()
+            if require_evaluation_cards is None
+            else require_evaluation_cards
+        ),
+    )
     signatures = {op: op_signature(op) for op in list_ops()}
 
     def compile(trace: dict) -> dict:

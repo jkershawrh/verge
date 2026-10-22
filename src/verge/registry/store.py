@@ -18,6 +18,14 @@ Design (normative):
   registry, but the promotion record's policy/principal still decides.
   A capability with no passing verification evidence can NEVER be
   authorized.
+- Phase 2 pilot: a ``qualify`` transition adopts the evaluation card
+  (eval-cards ecosystem) as its qualification artifact. The manifest may
+  carry an ``evaluation_card`` REFERENCE; present references are always
+  structurally validated (content light-validated when locally
+  available), and ``require_evaluation_cards`` (default False) makes a
+  locally verifiable card REQUIRED. The promotion record's evidence
+  carries the honest four-field card state, and claims the registry
+  cannot reproduce are refused.
 """
 
 from __future__ import annotations
@@ -28,6 +36,11 @@ import tempfile
 from pathlib import Path
 
 from verge.contracts import validate
+from verge.evaluation_card import (
+    resolve_card_content,
+    validate_card_content,
+    validate_card_reference,
+)
 from verge.hashing import digest_json
 from verge.ledger.chain import HashChainLedger, compute_record_id
 
@@ -96,22 +109,39 @@ class CapabilityRegistry:
     - ``root/capabilities/<capability_id>.json`` — manifest projection
     - ``root/graphs/<graph_digest>.json``
     - ``root/evidence/<evidence_id>.json``
+    - ``root/evaluation-cards/<card_sha256>.json`` — locally deposited
+      evaluation cards (read-only deposit point; the registry never
+      writes cards, operators/pipelines deposit them)
     - ``root/ledger/promotion.jsonl`` — hash-chained promotion records
     """
 
-    def __init__(self, root: Path, *, ledger=None):
+    def __init__(
+        self,
+        root: Path,
+        *,
+        ledger=None,
+        require_evaluation_cards: bool = False,
+    ):
         self.root = Path(root)
         self.capabilities_dir = self.root / "capabilities"
         self.graphs_dir = self.root / "graphs"
         self.evidence_dir = self.root / "evidence"
+        self.evaluation_cards_dir = self.root / "evaluation-cards"
         self.ledger_dir = self.root / "ledger"
         for directory in (
             self.capabilities_dir,
             self.graphs_dir,
             self.evidence_dir,
+            self.evaluation_cards_dir,
             self.ledger_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
+        # Phase 2 pilot flag (default False — backward compatible): when
+        # true, the candidate→qualified transition REQUIRES a locally
+        # verifiable evaluation_card reference on the manifest. When
+        # false, a present card is still accepted and validated, never
+        # required — the pilot adopts incrementally.
+        self.require_evaluation_cards = bool(require_evaluation_cards)
         # R-07 anchor point: inject an AreLedger to back the promotion
         # chain with are-immutable-ledger (Postgres, role-verified
         # no-UPDATE/DELETE); default remains the local JSONL chain.
@@ -167,6 +197,20 @@ class CapabilityRegistry:
                 "permissions rejected: MVP safety invariant allows only "
                 "side_effects == 'none', network == False, filesystem == False"
             )
+
+        card_reference = manifest.get("evaluation_card")
+        if card_reference is not None:
+            # Defense in depth (same pattern as permissions): the contract
+            # encodes the reference shape; the registry independently
+            # enforces structural validity so a contract relaxation cannot
+            # silently admit garbage card references. The card is a
+            # qualification REFERENCE — content is never vendored here.
+            card_errors = validate_card_reference(card_reference)
+            if card_errors:
+                raise ValueError(
+                    "evaluation_card reference rejected: "
+                    + "; ".join(card_errors)
+                )
 
         for evidence_record in evidence:
             computed_evidence_id = compute_record_id(evidence_record, "evidence_id")
@@ -338,6 +382,9 @@ class CapabilityRegistry:
         if promotion_record["event_type"] == "authorize":
             self._require_authorizing_evidence(promotion_record)
 
+        if promotion_record["event_type"] == "qualify":
+            self._require_evaluation_card(promotion_record, manifest)
+
         if promotion_record["event_type"] == "reactivate":
             if self.revocation_class(capability_id) == "permanent":
                 # Permanent revocation is a content blacklist (R-13): the
@@ -465,4 +512,140 @@ class CapabilityRegistry:
                 "authorize requires at least one evidence record with verdict "
                 "'pass' and kind 'property' or 'differential'; verification is "
                 "separate from authorization and cannot be skipped"
+            )
+
+    # -- evaluation cards (Phase 2 pilot) ---------------------------------
+
+    def evaluation_card_state(self, capability_id: str) -> dict | None:
+        """The honest evaluation-card state for a capability; None when unknown.
+
+        Four separate transparency fields (never conflated):
+        - ``card_required`` — the registry's promotion policy demanded a card
+        - ``card_present`` — the manifest carries an ``evaluation_card``
+        - ``card_structurally_valid`` — the reference passed structural
+          validation (false when no card is present)
+        - ``card_verified`` — the card CONTENT was locally available and
+          passed light validation (false when unavailable — never guessed)
+
+        Never raises: honest states, including failure states, are data;
+        refusal decisions are made by the qualify gate. Used by the engine
+        to embed promotion evidence and by ``explain_capability`` to
+        surface verification state.
+        """
+        manifest = self.get(capability_id)
+        if manifest is None:
+            return None
+        return self._evaluation_card_analysis(manifest)["state"]
+
+    def _evaluation_card_analysis(self, manifest: dict) -> dict:
+        """Full card analysis for a manifest (state + errors + availability)."""
+        reference = manifest.get("evaluation_card")
+        state = {
+            "card_required": self.require_evaluation_cards,
+            "card_present": reference is not None,
+            "card_structurally_valid": False,
+            "card_verified": False,
+        }
+        if reference is None:
+            return {
+                "state": state,
+                "structural_errors": [],
+                "content_available": False,
+                "content_errors": [],
+            }
+        structural_errors = validate_card_reference(reference)
+        if structural_errors:
+            return {
+                "state": state,
+                "structural_errors": structural_errors,
+                "content_available": False,
+                "content_errors": [],
+            }
+        content = resolve_card_content(
+            reference, card_store=self.evaluation_cards_dir
+        )
+        content_errors: list[str] = []
+        if content is not None:
+            content_errors = validate_card_content(
+                content, expected_digest=reference.get("card_digest")
+            )
+        state["card_structurally_valid"] = True
+        state["card_verified"] = content is not None and not content_errors
+        return {
+            "state": state,
+            "structural_errors": [],
+            "content_available": content is not None,
+            "content_errors": content_errors,
+        }
+
+    def _require_evaluation_card(
+        self, promotion_record: dict, manifest: dict
+    ) -> None:
+        """The qualification gate (Phase 2 pilot): an evaluation card.
+
+        Ecosystem convergence (ECOSYSTEM_ROADMAP Phase 2): the evaluation
+        card becomes the single qualification artifact. The pilot flag
+        ``require_evaluation_cards`` decides whether the candidate→
+        qualified transition REQUIRES a locally verifiable card
+        reference; in default (pilot-off) mode a present card is accepted
+        and validated, never required — the pilot adopts incrementally.
+
+        Honest rules, independent of the flag:
+        - a PRESENT reference must be structurally valid (accepted and
+          validated, never rubber-stamped);
+        - when card content is locally available it must pass light
+          validation (essentials + card_sha256 binding) — an available
+          but invalid card refuses the transition;
+        - unavailable content does NOT refuse in default mode: it is
+          recorded as ``card_verified: false`` in the promotion evidence;
+        - the record's embedded ``evidence.evaluation_card`` must agree
+          with the registry's own computation — the ledger never records
+          card claims the registry cannot reproduce;
+        - in required mode the record must carry that honest evidence at
+          all, and the card must be locally verifiable (a structurally
+          valid reference to unavailable content would make the gate
+          decorative).
+        """
+        analysis = self._evaluation_card_analysis(manifest)
+        state = analysis["state"]
+
+        if analysis["structural_errors"]:
+            raise ValueError(
+                "qualify refused: evaluation_card reference is structurally "
+                "invalid: " + "; ".join(analysis["structural_errors"])
+            )
+        if analysis["content_available"] and analysis["content_errors"]:
+            raise ValueError(
+                "qualify refused: evaluation card content failed "
+                "validation: " + "; ".join(analysis["content_errors"])
+            )
+
+        if state["card_required"]:
+            if not state["card_present"]:
+                raise ValueError(
+                    "qualify refused: require_evaluation_cards=true and the "
+                    "capability manifest carries no evaluation_card reference"
+                )
+            if not state["card_verified"]:
+                raise ValueError(
+                    "qualify refused: require_evaluation_cards=true demands "
+                    "a locally verifiable evaluation card; the reference is "
+                    "structurally valid but its content is not available "
+                    "for validation (card_verified=false)"
+                )
+
+        claimed = (promotion_record.get("evidence") or {}).get(
+            "evaluation_card"
+        )
+        if claimed is None:
+            if state["card_required"]:
+                raise ValueError(
+                    "qualify refused: require_evaluation_cards=true demands "
+                    "honest evaluation_card evidence in the promotion record"
+                )
+            return
+        if claimed != state:
+            raise ValueError(
+                "qualify refused: promotion record evaluation_card evidence "
+                f"{claimed!r} disagrees with the registry state {state!r}"
             )

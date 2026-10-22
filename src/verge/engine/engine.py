@@ -489,16 +489,26 @@ class VergeEngine:
         to_status: str, evidence_ids: list[str], satisfied_gates: list[str],
         reason: str, now: str,
     ) -> dict:
+        evidence = {
+            "evidence_ids": evidence_ids,
+            "policy_id": self._policy_id,
+            "satisfied_gates": satisfied_gates,
+        }
+        if event_type == "qualify":
+            # Phase 2 pilot transparency: the qualify record carries the
+            # registry's honest evaluation-card state (required / present /
+            # structurally-valid / verified) so the ledger shows what the
+            # qualification rested on. Registries without card support
+            # (test fakes) omit the field — backward compatible.
+            card_state = self._evaluation_card_state(capability_id)
+            if card_state is not None:
+                evidence["evaluation_card"] = card_state
         body = {
             "capability_id": capability_id,
             "event_type": event_type,
             "from_status": from_status,
             "to_status": to_status,
-            "evidence": {
-                "evidence_ids": evidence_ids,
-                "policy_id": self._policy_id,
-                "satisfied_gates": satisfied_gates,
-            },
+            "evidence": evidence,
             "reason": reason,
             "authority": {
                 "principal": self._principal,
@@ -507,6 +517,15 @@ class VergeEngine:
             "recorded_at": now,
         }
         return {"record_id": digest_json(body), **body}
+
+    def _evaluation_card_state(self, capability_id: str) -> dict | None:
+        """The registry's honest evaluation-card state for promotion
+        evidence; None when the registry does not support cards (test
+        fakes) — the evidence field is then omitted."""
+        state_of = getattr(self._registry, "evaluation_card_state", None)
+        if state_of is None:
+            return None
+        return state_of(capability_id)
 
     def _log_execution(
         self, capability: dict, task: dict, outcome, duration_ms: float, now: str

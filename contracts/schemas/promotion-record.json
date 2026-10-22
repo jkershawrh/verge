@@ -53,6 +53,30 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Named gates that passed (e.g. 'static', 'type', 'property>=50-cases', 'differential-vs-reference')."
+        },
+        "evaluation_card": {
+          "type": "object",
+          "description": "Phase 2 pilot transparency: the honest evaluation-card state at qualification time, as computed by the registry. The registry refuses qualify records whose embedded claims it cannot reproduce, and requires this evidence when require_evaluation_cards is enabled.",
+          "required": ["card_required", "card_present", "card_structurally_valid", "card_verified"],
+          "properties": {
+            "card_required": {
+              "type": "boolean",
+              "description": "Whether the registry's promotion policy required an evaluation card for this transition."
+            },
+            "card_present": {
+              "type": "boolean",
+              "description": "Whether the capability manifest carried an evaluation_card reference."
+            },
+            "card_structurally_valid": {
+              "type": "boolean",
+              "description": "Whether the reference passed structural validation (digest format, uri shape, schema_version). False when no card is present."
+            },
+            "card_verified": {
+              "type": "boolean",
+              "description": "Whether the card CONTENT was locally available and passed light validation against the evaluation-card-v1 essentials. False when content was unavailable — never guessed."
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

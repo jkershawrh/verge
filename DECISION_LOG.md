@@ -183,3 +183,47 @@ Authority state lives in the append-only promotion ledger; capability
 manifest files are rebuildable projections (pattern adopted from
 shared-enterprise-memory's ledger+projection architecture). Manifest tampering
 is detectable via content-address bindings and ledger replay.
+
+## D-017 — 2026-10-22 — Evaluation card adopted as the qualification artifact (Phase 2 pilot)
+
+The ecosystem converges on the evaluation card (eval-cards repo) as the
+single qualification artifact. VERGE's promotion lifecycle adopts it as
+a qualification REFERENCE, pilot-mode-gated:
+
+1. **Manifest field (optional, non-breaking)**: `evaluation_card` =
+   `{card_uri or card_digest, issued_at, schema_version}`. Stored as-is
+   and content-addressed with the rest of the manifest body — a
+   different card reference is a different capability. The card itself
+   is never vendored into capability content (the graph remains the
+   implementation).
+
+2. **Gate**: `CapabilityRegistry(require_evaluation_cards=True)` (env
+   `VERGE_REQUIRE_EVALUATION_CARDS`, default False) makes candidate→
+   qualified REQUIRE a locally verifiable card reference. Default mode:
+   a present card is accepted and validated, never required.
+
+3. **Validation honesty**: structural validation of the reference
+   always (defense in depth at admission too). Content is light-validated
+   only when locally available (file:// uri or a deposit in
+   `root/evaluation-cards/<card_sha256>.json`) against the
+   evaluation-card-v1 essentials (schema_version, verdict, construct)
+   plus the card's self-declared `card_sha256` binding (eval-cards'
+   canonicalization is identical to `verge.hashing`). Unavailable
+   content is recorded as `card_verified: false` — never fetched (no
+   network; the eval-cards MCP consumer integration is Phase 3).
+
+4. **Evidence transparency**: qualify records carry
+   `evidence.evaluation_card` with four separate honest fields
+   (`card_required`, `card_present`, `card_structurally_valid`,
+   `card_verified`); the registry refuses embedded claims it cannot
+   reproduce, and required mode demands the evidence be present.
+
+5. **Required mode is strict on purpose**: a structurally valid
+   reference to unavailable content does NOT satisfy
+   `require_evaluation_cards` — otherwise the gate would be decorative
+   (any 64 hex characters would pass). Unverifiable cards remain
+   usable in default pilot mode, recorded honestly.
+
+`explain_capability` surfaces the reference and its verification state.
+A verified card reference is qualification evidence, never execution
+authority (authorize keeps its independent evidence gate).
