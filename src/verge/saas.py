@@ -123,3 +123,54 @@ class UsageTracker:
 
     def all_tenants(self) -> list[str]:
         return sorted({e.tenant for e in self._events})
+
+
+class RateLimiter:
+    """Per-tenant, per-tool sliding-window rate limiter."""
+
+    def __init__(self, *, max_calls: int = 100, window_seconds: float = 60.0):
+        self._max = max_calls
+        self._window = window_seconds
+        self._calls: dict[tuple[str, str], list[float]] = {}
+
+    def _key(self, tenant: str, tool: str) -> tuple[str, str]:
+        return (tenant, tool)
+
+    def _prune(self, key: tuple[str, str], now: float) -> None:
+        """Remove calls outside the sliding window."""
+        if key in self._calls:
+            self._calls[key] = [
+                t for t in self._calls[key] if now - t < self._window
+            ]
+
+    def check(self, tenant: str, tool: str) -> bool:
+        """Check if a call is allowed. Records the call if it is."""
+        key = self._key(tenant, tool)
+        now = time.monotonic()
+        self._prune(key, now)
+        calls = self._calls.get(key, [])
+        if len(calls) >= self._max:
+            return False
+        calls.append(now)
+        self._calls[key] = calls
+        return True
+
+    def check_with_details(self, tenant: str, tool: str) -> dict:
+        """Check with retry-after information for rate-limited responses."""
+        key = self._key(tenant, tool)
+        now = time.monotonic()
+        self._prune(key, now)
+        calls = self._calls.get(key, [])
+        if len(calls) >= self._max:
+            oldest = min(calls) if calls else now
+            retry_after = self._window - (now - oldest)
+            return {
+                "allowed": False,
+                "retry_after_seconds": max(0.0, round(retry_after, 1)),
+                "calls_in_window": len(calls),
+                "max_calls": self._max,
+            }
+        calls.append(now)
+        self._calls[key] = calls
+        return {"allowed": True, "calls_in_window": len(calls),
+                "max_calls": self._max}
