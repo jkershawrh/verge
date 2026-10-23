@@ -117,6 +117,11 @@ TOOL_CATALOG = [
                 "output_schema": {"type": "object"},
                 "example_input": {"description": "Acceptance example input"},
                 "example_expected": {"description": "Acceptance example expected output"},
+                "extra_examples": {
+                    "type": "array",
+                    "description": "Additional acceptance cases [{name?, input, expected}]. The quality lever: more varied examples mean the capability must satisfy all of them to qualify — declares the rule's coverage honestly.",
+                    "items": {"type": "object"},
+                },
                 "tenant": {"type": "string", "description": "Tenant for usage metering (default: 'default')"},
                 "evaluation_card": {
                     "type": "object",
@@ -482,6 +487,33 @@ def create_gateway(
             return json.loads(response.read().decode())
 
     # --- tool handlers ---
+    def _extra_examples(raw) -> list[dict]:
+        """Validate and normalize submit_task's extra_examples argument.
+
+        Each entry must carry ``input`` and ``expected`` (name optional);
+        malformed entries are refused honestly — never silently dropped,
+        because a dropped example silently weakens the acceptance
+        evidence the qualification rests on.
+        """
+        if raw is None:
+            return []
+        if not isinstance(raw, list):
+            raise ValueError(
+                "extra_examples must be a list of {name?, input, expected}"
+            )
+        cases = []
+        for i, entry in enumerate(raw):
+            if not isinstance(entry, dict) or "input" not in entry or "expected" not in entry:
+                raise ValueError(
+                    f"extra_examples[{i}] must carry 'input' and 'expected'"
+                )
+            cases.append({
+                "name": entry.get("name") or f"extra-{i + 1}",
+                "input": entry["input"],
+                "expected": entry["expected"],
+            })
+        return cases
+
     def _submit_task(arguments: dict) -> dict:
         wired = _verge()
         engine = wired.engine
@@ -504,7 +536,7 @@ def create_gateway(
                     "name": "example",
                     "input": arguments["example_input"],
                     "expected": arguments["example_expected"],
-                }],
+                }] + _extra_examples(arguments.get("extra_examples")),
             },
             "provenance": {"origin": "agent", "tenant": tenant, "created_at": now},
         }
