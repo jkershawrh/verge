@@ -20,7 +20,7 @@ These tests pin the honest contract:
   ``VERGE_EVALCARDS_URL`` (localhost defaults), so a k8s deployment can
   point the gateway at real services.
 - ``tools/list`` never advertises a tool the gateway cannot dispatch, and
-  the advertised count matches TOOL_CATALOG (23).
+  the advertised count matches TOOL_CATALOG (25).
 """
 
 import json
@@ -413,7 +413,7 @@ def test_tools_list_count_matches_catalog(tmp_path):
     })
     tools = r.json()["result"]["tools"]
 
-    assert len(tools) == len(TOOL_CATALOG) == 23
+    assert len(tools) == len(TOOL_CATALOG) == 25
     assert {t["name"] for t in tools} == {t["name"] for t in TOOL_CATALOG}
 
 

@@ -311,6 +311,27 @@ TOOL_CATALOG = [
             },
         },
     },
+    {
+        "name": "rotate_token",
+        "description": "Self-service token rotation: replace your own MCP token. The previous token is revoked and the new one is shown exactly once. The shared admin token is not rotatable over MCP.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+        },
+    },
+    {
+        "name": "issue_token",
+        "description": "Admin only: onboard a new principal with a chosen role (admin/producer/consumer/auditor) and tenant. The token is shown exactly once.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["principal"],
+            "properties": {
+                "principal": {"type": "string"},
+                "role": {"type": "string", "enum": ["admin", "producer", "consumer", "auditor"], "default": "consumer"},
+                "tenant": {"type": "string", "default": "default"},
+            },
+        },
+    },
 ]
 
 
@@ -357,15 +378,28 @@ def create_gateway(
     def _verge():
         if "verge" not in _state:
             from verge.backends import make_alpha
+            from verge.backends.openai_compat import make_backend
             from verge.wiring import build_engine
 
             root = verge_root or Path(
                 os.environ.get("VERGE_ROOT", Path.home() / ".verge-registry")
             )
             root.mkdir(parents=True, exist_ok=True)
+            # Model backend selection (VERGE_BACKEND): 'alpha'/'beta'
+            # (simulated, default), 'enmaas'[:model] (GLM via EnMaaS,
+            # free), or an Ollama model name on the local server.
+            backend_spec = os.environ.get("VERGE_BACKEND", "alpha")
+            if backend_spec == "alpha":
+                backend = make_alpha()
+            elif backend_spec == "beta":
+                from verge.backends import make_beta
+
+                backend = make_beta()
+            else:
+                backend = make_backend(backend_spec)
             wired = build_engine(
                 root=root,
-                backend=make_alpha(),
+                backend=backend,
                 execution_log=root / "executions.jsonl",
             )
             _state["verge"] = wired
@@ -669,6 +703,63 @@ def create_gateway(
             "basis": "cascade_activated_agents",
             "signal_type": signal_type,
             "activated_types": sorted(activated),
+        }
+
+    def _rotate_token(
+        arguments: dict, principal: dict | None = None,
+        raw_token: str | None = None,
+    ) -> dict:
+        """Self-service token rotation: a TokenStore-issued principal
+        replaces their own token; the old one is revoked and the new
+        one is shown exactly once."""
+        store = _state.get("token_store")
+        if store is None or principal is None or not raw_token:
+            return {"status": "unavailable", "note": "token store not initialized"}
+        if principal.get("principal") in {"shared-token", "anonymous"}:
+            return {
+                "status": "refused",
+                "note": "this token is not rotatable over MCP; the shared "
+                        "admin token lives in the cluster secret — contact "
+                        "the platform team to rotate it",
+            }
+        # issue-first, then revoke: on any failure the old token keeps
+        # working (fail-open for availability, never lockout)
+        replacement = store.issue(
+            principal["principal"], principal.get("role", "consumer"),
+            principal.get("tenant", "default"),
+        )
+        store.revoke(raw_token)
+        return {
+            "status": "rotated",
+            "principal": replacement.principal, "role": replacement.role,
+            "tenant": replacement.tenant, "token": replacement.token,
+            "note": "the previous token is revoked; the new token is shown "
+                    "exactly once — store it now",
+        }
+
+    def _issue_token(
+        arguments: dict, principal: dict | None = None,
+        raw_token: str | None = None,
+    ) -> dict:
+        """Admin-only: onboard a new principal with a chosen role/tenant."""
+        store = _state.get("token_store")
+        if store is None or principal is None:
+            return {"status": "unavailable", "note": "token store not initialized"}
+        if principal.get("role") != "admin":
+            return {
+                "status": "refused",
+                "note": "issue_token requires the admin role",
+            }
+        new = store.issue(
+            arguments.get("principal", ""),
+            arguments.get("role", "consumer"),
+            arguments.get("tenant", "default"),
+        )
+        return {
+            "status": "issued",
+            "principal": new.principal, "role": new.role,
+            "tenant": new.tenant, "token": new.token,
+            "note": "the token is shown exactly once; store it now",
         }
 
     def _check_authority(arguments: dict) -> dict:
@@ -1222,6 +1313,8 @@ def create_gateway(
         "score_value": _score_value,
         "consume_events": _consume_events,
         "explain_capability": _explain_capability,
+        "rotate_token": _rotate_token,
+        "issue_token": _issue_token,
     }
 
     # --- auth ---
@@ -1232,7 +1325,21 @@ def create_gateway(
         scheme, _, value = header.partition(" ")
         if scheme.lower() != "bearer" or not value:
             return False
-        return hmac.compare_digest(value, token)
+        if hmac.compare_digest(value, token):
+            return True
+        # Per-principal tokens issued by the TokenStore authenticate
+        # alongside the shared admin token (roles/tenants resolved in
+        # _get_principal). Without this, issued tokens 401 at the gate
+        # and the store's principals are unreachable.
+        store = _state.get("token_store")
+        if store is None:
+            from verge.auth import TokenStore
+
+            tokens_root = (verge_root.parent / "tokens"
+                           if verge_root else Path.home() / ".verge-tokens")
+            store = TokenStore(tokens_root)
+            _state["token_store"] = store
+        return store.verify(value) is not None
 
     def _get_principal(request: Request) -> dict:
         """Extract principal info from the request for logging."""
@@ -1472,7 +1579,18 @@ def create_gateway(
                     "error": {"code": -32602, "message": f"unknown tool: {name}"},
                 })
             try:
-                payload = handler(params.get("arguments") or {})
+                # Tools that need the caller's identity receive the
+                # resolved principal alongside their arguments.
+                if name in {"rotate_token", "issue_token"}:
+                    auth_header = request.headers.get("authorization", "")
+                    _, _, raw_bearer = auth_header.partition(" ")
+                    payload = handler(
+                        params.get("arguments") or {},
+                        principal=principal_info,
+                        raw_token=raw_bearer or None,
+                    )
+                else:
+                    payload = handler(params.get("arguments") or {})
                 call_status = "ok"
             except Exception as exc:
                 payload = {"error": f"{type(exc).__name__}: {exc}"}
