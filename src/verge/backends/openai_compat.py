@@ -69,8 +69,17 @@ def _enmaas_key() -> str:
 
 
 def make_enmaas(model: str = ENMAAS_MODEL, **kwargs) -> "OpenAICompatBackend":
-    """Backend for the EnMaaS gateway (GLM 5.3 — free per the portal)."""
+    """Backend for the EnMaaS gateway (GLM 5.3 — free per the portal).
+
+    GLM 5.3 is a reasoning model: uncontrolled, solve prompts generate
+    minutes of chain-of-thought while the socket streams (read timeouts
+    never fire — found live on the pilot). Default ``reasoning_effort:
+    low`` caps the deliberation (measured: 13.4s → 3.0s on a classify
+    prompt, identical answers); override per-backend if deliberation
+    is wanted.
+    """
     kwargs.pop("timeout_s", None)  # OpenAICompatBackend handles it
+    kwargs.setdefault("reasoning_effort", "low")
     return OpenAICompatBackend(
         model,
         url=ENMAAS_BASE_URL,
@@ -106,6 +115,7 @@ class OpenAICompatBackend(OllamaBackend):
         max_attempts: int = 3,
         timeout_s: float = 240.0,
         identity_prefix: str = "openai-compat",
+        reasoning_effort: str | None = None,
     ):
         if api_key is None and api_key_file is not None:
             api_key = Path(api_key_file).read_text(encoding="utf-8").strip()
@@ -115,6 +125,13 @@ class OpenAICompatBackend(OllamaBackend):
         )
         self._api_key = api_key
         self._identity_prefix = identity_prefix
+        # Reasoning models (e.g. GLM 5.3 via EnMaaS) emit long chain-of-
+        # thought before the answer; uncontrolled, a complex solve prompt
+        # generates for minutes while the socket streams (read timeouts
+        # never fire). ``reasoning_effort`` caps the deliberation. Measured
+        # on EnMaaS: a classify prompt runs 13.4s baseline vs 3.0s at
+        # ``low`` with identical answers.
+        self._reasoning_effort = reasoning_effort
         if post is None and api_key is not None:
             key = api_key
             self._post = lambda u, p, t: _default_post(
@@ -134,6 +151,8 @@ class OpenAICompatBackend(OllamaBackend):
             "messages": messages,
             "temperature": 0.0,
         }
+        if self._reasoning_effort:
+            payload["reasoning_effort"] = self._reasoning_effort
         response = self._post(
             f"{self._url}/chat/completions", payload, self._timeout_s
         )
