@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 # ---------------------------------------------------------------------------
@@ -1584,13 +1585,21 @@ def create_gateway(
                 if name in {"rotate_token", "issue_token"}:
                     auth_header = request.headers.get("authorization", "")
                     _, _, raw_bearer = auth_header.partition(" ")
-                    payload = handler(
-                        params.get("arguments") or {},
+                    payload = await run_in_threadpool(
+                        handler, params.get("arguments") or {},
                         principal=principal_info,
                         raw_token=raw_bearer or None,
                     )
                 else:
-                    payload = handler(params.get("arguments") or {})
+                    # Handlers run blocking work (engine, model calls,
+                    # upstream HTTP) — dispatch in a threadpool so the
+                    # event loop stays responsive (probes, health) while
+                    # a submit is in flight. Found live: a 30-120s model
+                    # call blocked the loop, the liveness probe killed
+                    # the pod mid-request.
+                    payload = await run_in_threadpool(
+                        handler, params.get("arguments") or {},
+                    )
                 call_status = "ok"
             except Exception as exc:
                 payload = {"error": f"{type(exc).__name__}: {exc}"}
