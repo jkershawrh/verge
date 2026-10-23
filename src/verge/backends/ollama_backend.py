@@ -247,24 +247,35 @@ class OllamaBackend:
 
     # ------------------------------------------------------------------
     def _user_prompt(self, task: dict) -> str:
-        example_case = next(
-            (c for c in task["acceptance"]["test_cases"] if "expected" in c),
-            None,
-        )
+        cases = [
+            c for c in task["acceptance"]["test_cases"]
+            if "expected" in c
+        ]
         lines = [
             f"Task type: {task['task_type']}",
             f"Input schema: {json.dumps(task['input_schema'])}",
             f"Output schema: {json.dumps(task['output_schema'])}",
         ]
-        if example_case is not None:
-            lines.append(
-                "Example input: "
-                + json.dumps(example_case["input"])
-            )
-            lines.append(
-                "Expected output: "
-                + json.dumps(example_case["expected"])
-            )
+        # Declared criteria: the rules (property descriptions) and ALL
+        # acceptance cases. Found live on the PR pilot: showing only the
+        # first case while the verifier deep-compares every case is an
+        # information asymmetry that guarantees multi-boundary failures.
+        # The model's job on a criteria-declared task is transcription:
+        # read the rules, see every case, implement the transformation.
+        properties = task["acceptance"].get("properties") or []
+        descriptions = [
+            p.get("description") for p in properties
+            if isinstance(p, dict) and p.get("description")
+        ]
+        if descriptions:
+            lines.append("Criteria (implement these rules):")
+            for d in descriptions:
+                lines.append(f"- {d}")
+        if cases:
+            lines.append("Acceptance cases (your graph must satisfy ALL of them):")
+            for case in cases:
+                lines.append(f"  Input: {json.dumps(case['input'])}")
+                lines.append(f"  Expected output: {json.dumps(case['expected'])}")
         lines.append(
             "Emit the JSON graph (steps + output_binding) that computes "
             "this transformation for ANY conforming input."
