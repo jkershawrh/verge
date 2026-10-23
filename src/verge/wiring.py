@@ -93,6 +93,7 @@ def build_engine(
     verify_n_cases: int = 50,
     selection_policy: Any | None = None,
     require_evaluation_cards: bool | None = None,
+    repair_rounds: int | None = None,
 ) -> WiredEngine:
     from verge.backends import make_alpha
     from verge.backends.families import FAMILIES
@@ -216,5 +217,14 @@ def build_engine(
         authorization_check=authorization_check,
         selection_policy=selection_policy,
         oracle_provider=oracle_provider,
+        # None → the engine's default (1, the E10 bounded-repair finding);
+        # env-configurable via VERGE_REPAIR_ROUNDS for pilot iteration on
+        # multi-boundary rules (found live: one repair round did not
+        # converge a four-boundary PR-classification rule).
+        repair_rounds=(
+            repair_rounds
+            if repair_rounds is not None
+            else int(os.environ.get("VERGE_REPAIR_ROUNDS", "1"))
+        ),
     )
     return WiredEngine(engine=engine, registry=registry, root=root)
