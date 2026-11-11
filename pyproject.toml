@@ -2,6 +2,7 @@
 name = "verge"
 version = "0.1.0"
 description = "VERGE — Verified Execution & Recursive Graph Evolution. Model-agnostic computational evolution platform (research prototype)."
+license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = [
     "jsonschema>=4.21",
