@@ -29,8 +29,11 @@ express this — it is a `podman build` flag:
 podman build --platform linux/amd64 -f Containerfile -t verge-gateway:$(git rev-parse --short HEAD)
 
 # 2. Point oc at the pilot cluster explicitly — the default context may be
-#    another cluster entirely, where the verge-pilot namespace does not exist
-CTX='default/api-ocpv-infra01-dal12-infra-demo-redhat-com:6443/jkershaw@redhat.com'
+#    another cluster entirely, where the verge-pilot namespace does not exist.
+#    Derive it rather than pasting a name: oc rewrites context names on login
+#    (default/… becomes verge-pilot/… once the namespace is set), and a stale
+#    hardcoded name fails with "context does not exist".
+CTX=$(oc config get-contexts -o name | grep 'api-ocpv-infra01-dal12' | head -1)
 REG=image-registry-external-openshift-image-registry.apps.ocpv-infra01.dal12.infra.demo.redhat.com
 
 # 3. Log in with the oc token (never echo it)
