@@ -60,6 +60,25 @@ ROUTE=https://verge-gateway-verge-pilot.apps.ocpv-infra01.dal12.infra.demo.redha
 curl -s "$ROUTE/health"
 ```
 
+**`/health` is not a credential check.** It reports `"verge":"ok"` when the
+backend is *reachable*, not when the key is *accepted* — a pilot deployment
+reported `verge: ok` while every model call returned `HTTP 401`. Check the
+credential itself before spending a validation run on it. Compare digests, not
+lengths: `oc get secret -o jsonpath='{.data.KEY}'` returns base64, so the
+encoded length says nothing about the key.
+
+```bash
+POD=$(oc get pods -n verge-pilot --context "$CTX" -o name | head -1)
+# must match: printf %s "$(cat ~/.config/opencode/enmaas.key)" | sha256sum
+oc exec -n verge-pilot --context "$CTX" "$POD" -- \
+  sh -c 'printf %s "$ENMAAS_API_KEY" | sha256sum'
+```
+
+A stale secret fails closed rather than silently: qualification errors in under
+a second with `llm_calls=0` and creates no capability. If you *rotate* the
+secret, `oc rollout restart` is required — `secretKeyRef` env vars are bound at
+container start.
+
 Rollback is one command: `oc rollout undo deploy/verge-gateway -n verge-pilot
 --context "$CTX"`.
 
