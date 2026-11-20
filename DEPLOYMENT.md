@@ -13,6 +13,61 @@ gaps below are the reason.
 | MCP authn gate | `VERGE_MCP_TOKEN` required — the server **fails closed** without it; constant-time bearer check; `/health` stays open for probes |
 | Anchored ledger mode | `AreLedger` injection (R-07 closed, live-tested) |
 
+## Building and rolling out the pilot image
+
+The pilot namespace has **no BuildConfig** — the image is built locally and
+pushed to the in-cluster registry through its external route. Verified
+end-to-end on 2026-11-20 (infra01, `verge-pilot`).
+
+**The cluster nodes are `amd64`.** On Apple Silicon (or any arm64 host) you
+must cross-build, or the pod dies at start with `exec container process
+'/app/.venv/bin/python': Exec format error`. Nothing in the Containerfile can
+express this — it is a `podman build` flag:
+
+```bash
+# 1. Build for the cluster, tagged by commit for traceability
+podman build --platform linux/amd64 -f Containerfile -t verge-gateway:$(git rev-parse --short HEAD)
+
+# 2. Point oc at the pilot cluster explicitly — the default context may be
+#    another cluster entirely, where the verge-pilot namespace does not exist
+CTX='default/api-ocpv-infra01-dal12-infra-demo-redhat-com:6443/jkershaw@redhat.com'
+REG=image-registry-external-openshift-image-registry.apps.ocpv-infra01.dal12.infra.demo.redhat.com
+
+# 3. Log in with the oc token (never echo it)
+oc whoami -t --context "$CTX" | podman login -u "$(oc whoami)" --password-stdin "$REG"
+
+# 4. Tag and push — the tag is the commit, not :latest
+podman tag verge-gateway:$(git rev-parse --short HEAD) "$REG/verge-pilot/verge-gateway:$(git rev-parse --short HEAD)"
+podman push "$REG/verge-pilot/verge-gateway:$(git rev-parse --short HEAD)"
+
+# 5. Roll the deployment to that tag
+oc set image deploy/verge-gateway \
+  verge-gateway=image-registry.openshift-image-registry.svc:5000/verge-pilot/verge-gateway:$(git rev-parse --short HEAD) \
+  -n verge-pilot --context "$CTX"
+oc rollout status deploy/verge-gateway -n verge-pilot --context "$CTX"
+```
+
+Deploy by commit tag rather than `:latest`: the deployment sets
+`imagePullPolicy: Always`, so `:latest` silently changes under you and leaves
+nothing to roll back to.
+
+**Verify before trusting it.** A pod can be `Running` and still be wrong, so
+check the tool surface, not just readiness:
+
+```bash
+# /health must report "verge":"ok"; tools/list must return the expected count
+ROUTE=https://verge-gateway-verge-pilot.apps.ocpv-infra01.dal12.infra.demo.redhat.com
+curl -s "$ROUTE/health"
+```
+
+Rollback is one command: `oc rollout undo deploy/verge-gateway -n verge-pilot
+--context "$CTX"`.
+
+`VERGE_ROOT` must be `<mount>/registry` (the pilot uses `/data/registry`).
+The token store is `verge_root.parent / "tokens"`, so a bare `VERGE_ROOT=/data`
+makes the gateway try to create `/tokens` and fail with `PermissionError` at
+the first authenticated request.
+
 ## Deliberately NOT done (deployment blockers)
 
 1. **Quotas / metering / chargeback** — cache misses cost real tokens;
