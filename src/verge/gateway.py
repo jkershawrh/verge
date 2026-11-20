@@ -318,6 +318,26 @@ TOOL_CATALOG = [
         },
     },
     {
+        "name": "revoke_capability",
+        "description": "Admin or producer only: revoke a capability so it can no longer execute. The promotion ledger records the caller, the reason and the revocation class. 'advisory' (default) pulls it from execution but allows identical content to be re-admitted and reactivated under fresh verification; 'permanent' blacklists the content (it can never reactivate). Revoking an already-revoked capability is idempotent. Use this to retire a capability whose acceptance criteria were superseded — the next submission with the same task_type and schemas then regenerates instead of serving the stale capability.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["capability_id", "reason"],
+            "properties": {
+                "capability_id": {"type": "string"},
+                "reason": {
+                    "type": "string",
+                    "description": "Why the capability is being revoked (recorded in the ledger).",
+                },
+                "revocation_class": {
+                    "type": "string",
+                    "enum": ["advisory", "permanent"],
+                    "default": "advisory",
+                },
+            },
+        },
+    },
+    {
         "name": "rotate_token",
         "description": "Self-service token rotation: replace your own MCP token. The previous token is revoked and the new one is shown exactly once. The shared admin token is not rotatable over MCP.",
         "inputSchema": {
@@ -793,6 +813,112 @@ def create_gateway(
             "principal": new.principal, "role": new.role,
             "tenant": new.tenant, "token": new.token,
             "note": "the token is shown exactly once; store it now",
+        }
+
+    def _revoke_capability(
+        arguments: dict, principal: dict | None = None,
+        raw_token: str | None = None,
+    ) -> dict:
+        """Admin/producer-only: revoke a capability through the ledger.
+
+        Exposes the registry's existing revocation machinery (``admit`` /
+        ``update_authority`` / ``revocation_class``) over MCP. The engine's
+        executability check is ledger-authoritative, so the revocation takes
+        effect for the running engine immediately: the signature no longer
+        resolves to an authorized capability and the task regenerates.
+
+        Idempotent: a capability already revoked is reported with its
+        existing class and no second record is appended — the ledger carries
+        exactly one revoke per revocation, and a repeated call cannot
+        silently escalate advisory to permanent.
+        """
+        from verge.hashing import digest_json
+
+        if principal is None:
+            return {"status": "refused", "note": "caller identity unavailable"}
+        if principal.get("role") not in {"admin", "producer"}:
+            return {
+                "status": "refused",
+                "note": "revoke_capability requires the admin or producer role",
+            }
+
+        capability_id = arguments.get("capability_id")
+        if not capability_id or not isinstance(capability_id, str):
+            return {"status": "refused", "note": "capability_id is required"}
+        reason = (arguments.get("reason") or "").strip()
+        if not reason:
+            return {
+                "status": "refused",
+                "note": "reason is required: the ledger must record why the "
+                        "capability was revoked",
+            }
+        revocation_class = arguments.get("revocation_class", "advisory")
+        if revocation_class not in {"advisory", "permanent"}:
+            return {
+                "status": "refused",
+                "note": "revocation_class must be 'advisory' or 'permanent', "
+                        f"got {revocation_class!r}",
+            }
+
+        wired = _verge()
+        registry = wired.registry
+        manifest = registry.get(capability_id)
+        if manifest is None:
+            return {
+                "status": "refused",
+                "note": f"unknown capability: {capability_id}",
+            }
+
+        current_status = manifest["authority"]["status"]
+        if current_status == "revoked":
+            return {
+                "status": "already_revoked",
+                "capability_id": capability_id,
+                "revocation_class": registry.revocation_class(capability_id)
+                or "advisory",
+                "note": "the capability is already revoked; no new record "
+                        "was appended",
+            }
+
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        body = {
+            "capability_id": capability_id,
+            "event_type": "revoke",
+            "from_status": current_status,
+            "to_status": "revoked",
+            # Revocation rests on the operator's judgment, not on a
+            # verification run — the ledger names the principal instead.
+            "evidence": {"evidence_ids": []},
+            "reason": reason,
+            "revocation_class": revocation_class,
+            "authority": {
+                "principal": principal.get("principal", "unknown"),
+                "method": "human-approval",
+            },
+            "recorded_at": now,
+        }
+        record = {"record_id": digest_json(body), **body}
+        try:
+            stored = registry.update_authority(record)
+        except ValueError as exc:
+            # Illegal transitions (e.g. an expired capability) are refusals,
+            # not gateway failures.
+            return {"status": "refused", "note": str(exc)}
+
+        return {
+            "status": "revoked",
+            "capability_id": capability_id,
+            "from_status": current_status,
+            "revocation_class": stored.get("revocation_class", revocation_class),
+            "record_id": stored["record_id"],
+            "principal": stored["authority"]["principal"],
+            "note": (
+                "the capability can no longer execute; identical content may "
+                "be re-admitted and reactivated under fresh verification"
+                if revocation_class == "advisory"
+                else "the capability is permanently revoked: identical "
+                     "content is blacklisted and can never reactivate"
+            ),
         }
 
     def _check_authority(arguments: dict) -> dict:
@@ -1346,6 +1472,7 @@ def create_gateway(
         "score_value": _score_value,
         "consume_events": _consume_events,
         "explain_capability": _explain_capability,
+        "revoke_capability": _revoke_capability,
         "rotate_token": _rotate_token,
         "issue_token": _issue_token,
     }
@@ -1614,7 +1741,7 @@ def create_gateway(
             try:
                 # Tools that need the caller's identity receive the
                 # resolved principal alongside their arguments.
-                if name in {"rotate_token", "issue_token"}:
+                if name in {"rotate_token", "issue_token", "revoke_capability"}:
                     auth_header = request.headers.get("authorization", "")
                     _, _, raw_bearer = auth_header.partition(" ")
                     payload = await run_in_threadpool(

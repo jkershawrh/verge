@@ -401,7 +401,7 @@ def test_evalcards_health_distinguishes_evalcards_from_other_services(
     assert status["eval_cards"] == "unreachable"
 
 
-# ── catalog truth: every advertised tool is dispatchable, count is 23 ─
+# ── catalog truth: every advertised tool is dispatchable, count is 26 ─
 
 
 def test_tools_list_count_matches_catalog(tmp_path):
@@ -413,7 +413,7 @@ def test_tools_list_count_matches_catalog(tmp_path):
     })
     tools = r.json()["result"]["tools"]
 
-    assert len(tools) == len(TOOL_CATALOG) == 25
+    assert len(tools) == len(TOOL_CATALOG) == 26
     assert {t["name"] for t in tools} == {t["name"] for t in TOOL_CATALOG}
 
 
