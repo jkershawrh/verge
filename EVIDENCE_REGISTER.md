@@ -25,7 +25,7 @@ Statuses are never averaged into a production claim.
 | 12c | EDD datasets frozen before any candidate measurement | GREEN | e1:50, e2:40, e5:60+30 held-out, e8:50 cases; digests in manifests | `experiments/*/dataset.jsonl`, `experiments/*/manifest.json` |
 | 13 | E7 revocation/enforcement experiment | GREEN | registry-level enforcement only (no LLM, no engine execution path — that is BDD-scoped) | `experiments/e7_revocation/results/run-1/result.json` — 6/6 scenarios, 13/13 checks |
 | 13b | Ledger-authoritative projection verification: tampered manifest cannot resurrect a revoked capability | GREEN | unit + E7 scenario `tampered-manifest` | `tests/unit/test_projection.py` (4 tests); commit `5807b30` |
-| 14 | Five-part quality matrix: all suites GREEN | GREEN | this machine, this commit | `rubric/score.py` output: TDD 692, BDD 8, EDD 3, CDD 23, CBT 9 — 0 failed; commit `4ae5184` |
+| 14 | Five-part quality matrix: all suites GREEN | GREEN | this machine, this commit | `rubric/score.py` output: TDD 692, BDD 8, EDD 3, CDD 23, CBT 9 — 0 failed; commit `4ae5184` (counts at that commit — see register freshness, below) |
 | 15 | Full vertical slice works end-to-end with REAL wired components (classify → solve → compile → verify → admit → qualify → authorize → execute → reuse) | GREEN | simulated backend; 5 families; frozen datasets | EDD + CBT suites green; commit `4ae5184` |
 | 16 | E1-sim: cross-backend graph agreement | GREEN | simulated backends; 50 frozen cases; 5 families | `experiments/e1_sim/results/run-1/result.json` — behavioral equivalence 100%, correctness 100%, structural identity 0% (vs codegen baseline 0%/0%) |
 | 17 | E2: self-compiling workflow | GREEN | 40 frozen cases | `experiments/e2_selfcompile/results/run-1/result.json` — 100% correct, 5 LLM calls (one per family), cost/task 3.75ms |
@@ -36,7 +36,7 @@ Statuses are never averaged into a production claim.
 | 22 | Adversarial validation: 24 probes — 12 BYPASSED, 4 PARTIAL, 8 HELD | GREEN (attack evidence retained; see scope) | attack scripts + outcomes on disk | `experiments/adversarial/REPORT.md` + per-probe results; **6 bypass vectors closed same day** (evidence-graph binding, reactivation freshness, graph-store re-hash, intake canonical-JSON + own-schema guards, ledger-authoritative `authorized()`) — commits `710ca91`, this commit; remaining 6 registered as R-07/R-15/R-16/R-17/R-18/R-19 with Phase 4/5 targets |
 | 23 | Sandbox purity + canonicalization soundness under attack | GREEN | 8 canonicalization attacks + op-injection probes | adversarial C-series + S-purity: HELD (no same-digest behavioral divergence; no op/config path escapes the closed registry) |
 | 24 | E4: recursive graph evolution — rewrites verified, retained, selected | GREEN | simulated backend; 1 of 5 families has a fusable chain (workload-bounded); speedup is interpreter-internal | `experiments/e4_graph_evolution/results/run-1/result.json` — 2 retained alternatives, fused correctness 1.0, strictly fewer evaluations, selection demo passes; opset v1.1.0 additive (pin-satisfaction equality, documented) |
-| 25 | Round-2 quality matrix after all Phase-4 changes | GREEN | this machine/commit | `rubric/score.py`: TDD 757, BDD 8, EDD 3, CDD 23, CBT 10 — 0 failed |
+| 25 | Round-2 quality matrix after all Phase-4 changes | GREEN | this machine/commit | `rubric/score.py`: TDD 757, BDD 8, EDD 3, CDD 23, CBT 10 — 0 failed (counts at that commit — see register freshness, below) |
 | 26 | R-17 distribution-gap closure: adversarial case generation flows into property + differential verification; the `string.slice(0,12)` bypass now fails closed | GREEN | closes the KNOWN distribution gap only — not completeness; catalogue itself is learnable (arms race), independence/discrimination fixes remain Phase 5 | 6 red-first tests (5 unit + 1 end-to-end bypass reproduction) — `tests/unit/test_adversarial.py`, `tests/integration/test_adversarial_verification.py`; `src/verge/verification/adversarial.py`; wiring integration |
 | 27 | All experiments reproduce under hardened verification (adversarial cases in the pool) | GREEN | same frozen datasets; wall-timing figures vary within noise, deterministic figures identical | E2 (100%, 5 calls), E5 (5 vs 90, held-out 100%), E8 (100%, 0 calls), E4 (2 retained, selection passes) — re-run 2026-10-21 after R-17 integration |
 | 28 | E1-real (frontier tier): claude-haiku-4-5 via racmaas proposes verified capabilities | GREEN | 5 task families, frozen dataset, real model, temperature 0 (hardware-nondeterministic; rates not ids) | `experiments/e1_real/results/run-2-racmaas/result.json` — 5/5 admitted, 50/50 reuse correct, **6 LLM calls / 9,799+1,523 tokens total qualification cost** |
@@ -60,3 +60,8 @@ Statuses are never averaged into a production claim.
   RESEARCH_HYPOTHESES.md constraints).
 - Test-passing ≠ formal correctness; verification evidence always carries
   explicit claim scopes.
+- **Register freshness.** Matrix counts in a row are a snapshot at the commit
+  that row names — never the present state of the suite. As of 2026-11-20 the
+  matrix is TDD 1019, BDD 8, EDD 3, CDD 23, CBT 11 (0 failed); earlier rows
+  are lower because they describe earlier trees, not because coverage shrank.
+  A current count belongs here, not by rewriting a historical row.
