@@ -51,6 +51,26 @@ Statuses are never averaged into a production claim.
 | 37 | E12: consensus oracle — cross-proposer agreement as oracle-free admission evidence | GREEN | 20 tasks, 3 real proposers, hidden two-tier truth; n=20 is a SMALL sample — precision 1.0 is a point estimate, not a bound | `experiments/e12_consensus/results/run-1/result.json` — **consensus precision 1.0 (5/5 admitted tasks all-correct), ZERO false agreements (no pair agreed on a wrong answer), coverage 5/20 (conservative: admits only independent agreement); solo baselines claude 7/20, granite 4/20, qwen 4/20** |
 | 38 | E13: coding-task difficulty frontier (opset v1.1 baseline) | GREEN | 20 tasks (5 levels × 4), 3 real proposers, hidden references on adversarial+seeded probes, one repair round | `experiments/e13_coding_ladder/results/run-1/result.json` — **D1 only clearable level (admission 25%, claude only); D2–D5 at 0% admission despite 75–92% compile rates — the barrier is opset expressiveness, not proposer format-ability. D4 additionally degrades format validity to 42%. Median graph size: D1=5 nodes, D2=4, D3=2, D4=1, D5=6** |
 
+| 39 | Onboarding validation gate passes against the infra01 pilot deployment (26 tools, incl. `revoke_capability`) | GREEN | pilot namespace, single replica; empirically learnable corpus (83 cases generated from the same rules table) — empirical tier, not proof; the backend credential is a personal dev key that will expire | `validation-report.json` (governed-ai-platform `main` @ `4a5f67d`) — infra01 route, 2026-11-20T21:03:13Z, **83/83** (boundary 12/12, adversarial 9/9, escalate 6/6, midrange 56/56), **0 corpus LLM calls** (83/83 cache hits), qualification 2 LLM calls; criteria digest `11393450…` and corpus digest `4fc8bd45…` both match the files on `main`; image `verge-gateway:5ad229d` = digest `sha256:214929e7…`, same digest as the running pod. In-process baseline: `validation-report-local-green.json` (83/83, 1.9 ms vs 88.1 ms median cache-hit — transport only) |
+
+### Negative evidence retained (row 39)
+
+- **A stale backend credential fails closed.** The first infra01 attempt
+  returned `status=error` × 83 on `HTTP 401`, qualification `status=error`,
+  `llm_calls=0`, `created_capability=false`. Nothing was admitted and no
+  capability was created — the gate refused in 0.9 s rather than passing a
+  broken backend. `--revise` separately revoked the stale matching capability
+  (`498704a4…`) that would otherwise have been reused.
+- **`/health` is not a credential check.** The deployment reported
+  `"verge":"ok"` while every model call 401'd; reachability and authorization
+  are different facts. Pre-flight is a digest comparison of the key inside the
+  pod (`DEPLOYMENT.md`).
+- **Corpus coherence is a declaration property, not a capability property.**
+  An earlier corpus sampled `failed_checks` independently of `ci_all_green`,
+  producing 28 self-contradictory cases that no label could satisfy. Deriving
+  the rendered field removed the impossibility; the capability was never at
+  fault for those.
+
 ## Standing honesty notes
 
 - H0-mvp is supported **within its declared scope only**: simulated
@@ -61,7 +81,8 @@ Statuses are never averaged into a production claim.
 - Test-passing ≠ formal correctness; verification evidence always carries
   explicit claim scopes.
 - **Register freshness.** Matrix counts in a row are a snapshot at the commit
-  that row names — never the present state of the suite. As of 2026-11-20 the
-  matrix is TDD 1019, BDD 8, EDD 3, CDD 23, CBT 11 (0 failed); earlier rows
-  are lower because they describe earlier trees, not because coverage shrank.
-  A current count belongs here, not by rewriting a historical row.
+  that row names — never the present state of the suite. As of 2026-11-21
+  (re-run, unchanged from the 2026-11-20 snapshot) the matrix is TDD 1019,
+  BDD 8, EDD 3, CDD 23, CBT 11 (0 failed); earlier rows are lower because they
+  describe earlier trees, not because coverage shrank. A current count belongs
+  here, not by rewriting a historical row.
