@@ -30,10 +30,13 @@ podman build --platform linux/amd64 -f Containerfile -t verge-gateway:$(git rev-
 
 # 2. Point oc at the pilot cluster explicitly — the default context may be
 #    another cluster entirely, where the verge-pilot namespace does not exist.
-#    Derive it rather than pasting a name: oc rewrites context names on login
-#    (default/… becomes verge-pilot/… once the namespace is set), and a stale
-#    hardcoded name fails with "context does not exist".
-CTX=$(oc config get-contexts -o name | grep 'api-ocpv-infra01-dal12' | head -1)
+#    Derive it; never paste a name. Two traps: oc relabels contexts on login
+#    (default/… becomes verge-pilot/…), and the same cluster carries a
+#    serviceaccount context that sorts first in the list and cannot
+#    authenticate ("the server has asked for the client to provide
+#    credentials"). Match on cluster host AND your user.
+CTX=$(oc config get-contexts -o name \
+  | grep 'api-ocpv-infra01-dal12' | grep 'jkershaw@redhat.com' | head -1)
 REG=image-registry-external-openshift-image-registry.apps.ocpv-infra01.dal12.infra.demo.redhat.com
 
 # 3. Log in with the oc token (never echo it)
@@ -53,6 +56,12 @@ oc rollout status deploy/verge-gateway -n verge-pilot --context "$CTX"
 Deploy by commit tag rather than `:latest`: the deployment sets
 `imagePullPolicy: Always`, so `:latest` silently changes under you and leaves
 nothing to roll back to.
+
+In the pilot, `:latest` was retagged on 2026-11-20 to the same digest as
+`verge-gateway:5ad229d` (the 26-tool build that passed the gate). It had
+drifted four weeks behind, so an `oc rollout undo` would have landed on a
+25-tool build with no `revoke_capability`. Keep them in step, or accept that
+rollback is a downgrade.
 
 **Verify before trusting it.** A pod can be `Running` and still be wrong, so
 check the tool surface, not just readiness:
