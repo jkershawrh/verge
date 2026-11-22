@@ -5,7 +5,9 @@ platform. VERGE tools are live; other components degrade gracefully to
 stubs until their MCP wrappers are built.
 """
 
+import functools
 import json
+import socket
 
 import pytest
 
@@ -35,6 +37,13 @@ def _rpc(client, method, params=None):
 def _call(client, name, args):
     result = _rpc(client, "tools/call", {"name": name, "arguments": args})
     return json.loads(result["result"]["content"][0]["text"])
+
+
+def _unused_port() -> int:
+    """A localhost port nothing is listening on (bound, then released)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 TASK = {
@@ -100,8 +109,31 @@ def test_health_endpoint_open_for_probes(tmp_path):
     assert client.get("/health").status_code == 200
 
 
-def test_stub_tools_degrade_gracefully(tmp_path):
-    """When components are unreachable, tools degrade honestly — never fake results."""
+def test_stub_tools_degrade_gracefully(tmp_path, monkeypatch):
+    """When components are unreachable, tools degrade honestly — never fake results.
+
+    Hermetic on purpose: the components' default ports are shared with real
+    local deployments (8090 cascade, 8091 EAK, 8080 guardian, 18080 ARE), so
+    a stray `oc port-forward` or dev server on any of them silently turns
+    "not running" into "reached something unexpected" and the test fails for
+    a reason that has nothing to do with the code. Point every integration at
+    a port nothing listens on instead of trusting the machine's port state.
+    """
+    import verge.integrations as integrations
+
+    closed = _unused_port()
+    unreachable = f"http://127.0.0.1:{closed}"
+    monkeypatch.setenv("VERGE_CASCADE_URL", unreachable)
+    monkeypatch.setattr(
+        integrations, "EakClient",
+        functools.partial(integrations.EakClient, url=unreachable))
+    monkeypatch.setattr(
+        integrations, "GuardianClient",
+        functools.partial(integrations.GuardianClient, url=unreachable))
+    monkeypatch.setattr(
+        integrations, "AreLedgerClient",
+        functools.partial(integrations.AreLedgerClient, rest_url=unreachable))
+
     client = _client(tmp_path)
     # Cascade not running → classify_signal returns unavailable, not error
     result = _call(client, "classify_signal", {"signal": {"signal_type": "test"}})
