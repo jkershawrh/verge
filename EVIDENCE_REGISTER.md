@@ -53,6 +53,23 @@ Statuses are never averaged into a production claim.
 
 | 39 | Onboarding validation gate passes against the infra01 pilot deployment (26 tools, incl. `revoke_capability`) | GREEN | pilot namespace, single replica; empirically learnable corpus (83 cases generated from the same rules table) — empirical tier, not proof; the backend credential is a personal dev key that will expire | `validation-report.json` (governed-ai-platform `main` @ `4a5f67d`) — infra01 route, 2026-11-20T21:03:13Z, **83/83** (boundary 12/12, adversarial 9/9, escalate 6/6, midrange 56/56), **0 corpus LLM calls** (83/83 cache hits), qualification 2 LLM calls; criteria digest `11393450…` and corpus digest `4fc8bd45…` both match the files on `main`; image `verge-gateway:5ad229d` = digest `sha256:214929e7…`, same digest as the running pod. In-process baseline: `validation-report-local-green.json` (83/83, 1.9 ms vs 88.1 ms median cache-hit — transport only) |
 
+### Re-verification (row 39, 2026-11-22)
+
+Re-checked rather than assumed, two days after the gate run and against the
+same container that produced it (pod started `2026-11-20T21:01:48Z`, gate at
+`21:03:13Z`, 0 restarts since):
+
+- deployment image `verge-gateway:5ad229d`, registry tags `:latest` and
+  `:5ad229d`, and the pod's `imageID` all resolve to `sha256:214929e7…`;
+- `/mcp tools/list` returns **26 tools**, including `revoke_capability`;
+- the backend credential is still valid — `GET /v1/models` → `200`
+  (67-byte key, digest `60b54f5c…`), and `rits/zai-org/glm-5-3` is offered,
+  matching `ENMAAS_MODEL` in `src/verge/backends/openai_compat.py`.
+
+This is an artifact-identity check, not a new gate run: the image and the pod
+are unchanged, so a re-run would re-measure the same bytes. It should be
+repeated whenever the credential is rotated or the image moves.
+
 ### Negative evidence retained (row 39)
 
 - **A stale backend credential fails closed.** The first infra01 attempt
