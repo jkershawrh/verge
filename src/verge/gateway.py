@@ -447,12 +447,34 @@ def create_gateway(
             "VERGE_EVALCARDS_URL", "http://localhost:18080"
         ).rstrip("/")
 
+    def _probe_timeout() -> float:
+        """Per-probe HTTP timeout for the availability checks (seconds).
+
+        Read per call from ``VERGE_PROBE_TIMEOUT_SECONDS`` (default 5).
+
+        This was hard-coded to 2 s, which sat below the observed worst case:
+        measured 2026-11-30, direct requests to cascade ``/health`` answered
+        in 0.13-1.25 s while six consecutive gateway ``/health`` calls read
+        ok, unreachable, unreachable, ok, ok, ok — i.e. the 2 s cap turned a
+        slow-but-healthy service into a red "cascade: unreachable". Cascade
+        ``/health`` verifies the state snapshot, so it slows under load; 5 s
+        restores headroom without letting a hung probe stall ``system_status``
+        for long. An env var rather than a constant because the right value
+        depends on the instance's load, and tuning it should not need a
+        rebuild.
+        """
+        try:
+            value = float(os.environ.get("VERGE_PROBE_TIMEOUT_SECONDS", "5"))
+        except ValueError:
+            return 5.0
+        return value if value > 0 else 5.0
+
     def _cascade_available() -> bool:
         import urllib.request
 
         try:
             with urllib.request.urlopen(
-                f"{_cascade_base_url()}/health", timeout=2
+                f"{_cascade_base_url()}/health", timeout=_probe_timeout()
             ) as r:
                 return r.status == 200
         except Exception:
@@ -472,7 +494,7 @@ def create_gateway(
 
         try:
             with urllib.request.urlopen(
-                f"{_evalcards_base_url()}/healthz", timeout=2
+                f"{_evalcards_base_url()}/healthz", timeout=_probe_timeout()
             ) as r:
                 if r.status != 200:
                     return False
