@@ -227,3 +227,37 @@ a qualification REFERENCE, pilot-mode-gated:
 `explain_capability` surfaces the reference and its verification state.
 A verified card reference is qualification evidence, never execution
 authority (authorize keeps its independent evidence gate).
+
+## D-018 — 2026-12-09 — Every gateway route is fail-closed authenticated; REST mirrors the MCP gates
+
+An external security audit found the unified gateway's `/api/v1/*`
+surface mirroring mutating MCP tools with no authentication, rate
+limiting or access logging while `/mcp` was token-gated — an
+unauthenticated capability-planting and budget-drain primitive on any
+network-reachable deployment (the pilot's route is internet-exposed).
+Decision: the bearer gate, rate limiter (keyed on the authenticated
+principal's tenant, never a client-claimed one), access logging,
+request-body caps (`VERGE_MAX_BODY_BYTES`, default 1 MiB, fail-closed)
+and a single-writer mutation lock apply to every route that reads or
+mutates state; `/health` stays open for probes. Alternatives: deleting
+the REST surface (rejected — non-MCP consumers exist in the product
+plan; gated mirroring makes the contract explicit); deferring to the
+multi-user phase (rejected — exposure exists today). Reversal: only
+behind an authenticating upstream with an explicit trust-boundary note
+in DEPLOYMENT.md. Commit `f8871d9`.
+
+## D-019 — 2026-12-09 — Runtime resource hardening: operand caps + cumulative budget, not intra-op interruption
+
+R-18 promised "operand-size caps and intra-op time checks in opset
+v1.1.x". An in-process Python interpreter cannot interrupt one op
+application, so "intra-op time checks" are illusory; the honest
+equivalent bounds the operand space itself: per-value caps at the
+`_evaluate` choke point (max_int_bits 20,000; max_string_bytes 1
+MiB; max_list_len 100,000) plus a cumulative 64 MiB budget over
+memoized results, fail-closed config (the hardening run also surfaced
+a genuine fail-open hole: a NaN `timeout_ms` never timed out —
+rejected now). The measured attacks (756 MiB amplification; 8.26 s
+single multiply) now fail closed in milliseconds, regression-pinned.
+Residual, documented in code: the worst legal application is
+slow-but-bounded; true interruption arrives with a WASM-style runtime
+(D-001 revisit). Commit `49ef1a9`.

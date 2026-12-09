@@ -12,6 +12,12 @@ gaps below are the reason.
 | OpenShift manifests | `manifests/openshift/deployment.yaml` (Deployment + PVC + Service + edge-TLS Route, token from a Secret) |
 | MCP authn gate | `VERGE_MCP_TOKEN` required — the server **fails closed** without it; constant-time bearer check; `/health` stays open for probes |
 | Anchored ledger mode | `AreLedger` injection (R-07 closed, live-tested) |
+| Hardening knobs | `VERGE_MAX_BODY_BYTES` (request-body cap, default 1 MiB, fail-closed), `VERGE_PROBE_CACHE_SECONDS` (health-probe result TTL, default 10s) — commits `f8871d9`/`49ef1a9` |
+
+**The running pilot image (`5ad229d`, validated 2026-11-20) predates the
+2026-12-09 gateway and runtime hardening commits** — the route-level
+authn, body caps and traversal fixes are not in it. Rebuild and roll
+before trusting any internet-reachable route.
 
 ## Building and rolling out the pilot image
 
@@ -112,4 +118,8 @@ the first authenticated request.
    (D-015). Cluster consumption needs an EnMaaS/local-vLLM backend decision
    or an explicit re-authorization.
 5. **HA / capacity** — single replica, O(n) ledger replays, filesystem
-   persistence (PVC). Pilot-scale only.
+   persistence (PVC). Pilot-scale only. Single-writer mutations are
+   enforced per process only: concurrent processes sharing one
+   `VERGE_ROOT` can still lose ledger records (risk R-21) — any HA or
+   multi-process step requires external serialization or the ARE-anchored
+   ledger as sole writer.

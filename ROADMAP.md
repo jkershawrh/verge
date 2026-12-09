@@ -74,6 +74,10 @@ MVP acceptance (charter §9), each bound to evidence:
 
 - Opset v1.2 shipped: per-op config chains, composed filter predicates,
   logic.case (84 red-first tests, zero regressions)
+- Gateway & runtime hardening (2026-12-09 external audit): every route
+  fail-closed authenticated, request-body caps, traversal/mutation-lock
+  fixes (`f8871d9`); R-18 closed — operand caps + cumulative allocation
+  budget, both measured adversarial blowups fail closed (`49ef1a9`)
 - E13 coding-ladder difficulty frontier: v1.1 baseline complete (D1-only),
   v1.2 re-run measuring the envelope shift
 - MCP server: JSON-RPC tools, fail-closed authn, persistent registry

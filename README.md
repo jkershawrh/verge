@@ -12,10 +12,14 @@ into persistent, composable, free-to-reuse computation.
 > latency, and computational cost of future tasks without retraining
 > foundation models or sacrificing correctness.
 
-**Status:** Phase 4 complete — SaaS-ready core. 900 tests green. Unified MCP
-gateway (23 tools), CascadeMemoryOracle (memory-as-oracle), Kafka topic
-design, domain kit provisioning, and the first domain kit (observability-ops).
-See `docs/PRODUCT_ROADMAP.md` for the full 5-phase plan.
+**Status:** research Phase 5b in flight (opset v1.2 shipped; E13 v1.2 re-run
+pending) · product Phase 4 complete (first domain kit: observability-ops).
+**1,146 tests green** across the five-part matrix. Unified MCP gateway
+(26 tools; every route — JSON-RPC and REST — fail-closed authenticated,
+request bodies capped), pilot-deployed on infra01: 83/83 validation gate,
+2026-11-20 (EVIDENCE_REGISTER row 39). Multi-user deployment remains
+deliberately blocked — see DEPLOYMENT.md. See `ROADMAP.md` (research
+track) and `docs/PRODUCT_ROADMAP.md` (product track).
 
 ## What it does
 
@@ -59,7 +63,9 @@ uv run python -m verge.mcp_server    # port 8790, persistent registry
 
 Tools: `verge_submit_task`, `verge_list_capabilities`,
 `verge_get_capability`, `verge_stats`. JSON-RPC 2.0 over POST `/mcp`,
-fail-closed authn.
+fail-closed authn. The production surface is the unified gateway
+(`uv run python -m verge.gateway`, port 8791, 26 tools); this minimal
+server is the hermetic fallback.
 
 ## Real-model experiments
 
@@ -84,7 +90,7 @@ L1 Task contracts → L2 Cascade routing → L3 Capability registry
 
 | Layer | Module | Detail |
 |---|---|---|
-| L1 | `contracts/schemas/` | 8 versioned JSON Schemas + golden examples |
+| L1 | `contracts/schemas/` | 9 versioned JSON Schemas (8 with golden valid+invalid examples; `event-envelope` registered but not yet golden-covered) |
 | L2 | `src/verge/cascade/` | Domain-consumer adapter over real cascade-compression@3efd16e |
 | L3 | `src/verge/registry/` | Content-addressed store; hash-chain ledger; optional ARE anchoring |
 | L4 | `src/verge/backends/` | Simulated α/β + Ollama + OpenAI-compat (racmaas, EnMaaS, vLLM, KServe) |
@@ -94,7 +100,8 @@ L1 Task contracts → L2 Cascade routing → L3 Capability registry
 | L8 | `src/verge/runtime/` | 53-op pure opset v1.2 (incl. logic.case, chain configs, filter chains); sandboxed interpreter |
 | L9 | `src/verge/registry/` + `src/verge/ledger/` | Capabilities, graphs, evidence, executions — all content-addressed |
 | — | `src/verge/engine/` | Vertical-slice orchestrator (verify-before-admission, bounded repair) |
-| — | `src/verge/mcp_server.py` | MCP server (JSON-RPC tools, fail-closed authn) |
+| — | `src/verge/mcp_server.py` | Minimal 4-tool MCP server (JSON-RPC, fail-closed authn) |
+| — | `src/verge/gateway.py` | Unified MCP gateway — 26 tools, JSON-RPC + REST, bearer authn on every route, per-principal roles/tenants, rate limiting, body-size caps, single-writer mutations |
 
 ## Artifacts
 
@@ -122,4 +129,7 @@ work stays on the default model.
 
 ## License
 
-TBD (decided at first external release; internal research use until then).
+Apache-2.0 — see `LICENSE` (added after some docs said "TBD"; corrected
+2026-12-09). Internal research use until the first external release; all
+reused jkershawrh-repo derivatives must be license-regularized before
+publication (DECISION_LOG D-006).

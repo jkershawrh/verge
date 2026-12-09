@@ -237,7 +237,7 @@ Total: ~12 weeks to SaaS
 
 | Component | Status | Location |
 |---|---|---|
-| VERGE (execution + verification) | 880 tests, MCP server | `verge` |
+| VERGE (execution + verification) | 1,146 tests, unified MCP gateway (26 tools) | `verge` |
 | eval-cards (qualification) | Deployed on infra01 | `eval-cards` |
 | Cascade (routing) | Deployed, domain packs | `cascade-compression` |
 | ARE (audit) | Deployed on infra01 | `are-immutable-ledger` |

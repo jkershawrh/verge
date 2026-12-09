@@ -64,7 +64,7 @@ EVIDENCE_REGISTER.md.
 | L5 | `src/verge/ir/`, `src/verge/compiler/` — graph IR, canonicalization, structural hashing, trace→graph | MVP | Agent C |
 | L6 | `src/verge/verification/` — static/property/differential engines, evidence records, policy gates | MVP | Agent D |
 | L7 | `src/verge/registry/` (promotion policy, legal transitions, evidence-required authorization) + `src/verge/ledger/` | MVP | Agent F |
-| L8 | `src/verge/runtime/` — closed opset v1.2.0 (53 pure ops incl. logic.case, per-op config chains, composed filter predicates), sandboxed interpreter with budgets/timeouts | shipped | Agent E + v1.2 agent |
+| L8 | `src/verge/runtime/` — closed opset v1.2.0 (53 pure ops incl. logic.case, per-op config chains, composed filter predicates), sandboxed interpreter with budgets/timeouts, per-value operand caps and a cumulative allocation budget (R-18 closed) | shipped | Agent E + v1.2 agent |
 | L9 | `src/verge/registry/` + `src/verge/ledger/` + execution records | MVP | Agent F |
 | — | `src/verge/engine/` — the vertical slice orchestrating L1→L9 | MVP | principal |
 | — | `src/verge/economics/` — total-cost-per-verified-task ledger | MVP | principal |
