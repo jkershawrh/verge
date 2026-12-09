@@ -35,7 +35,8 @@ A config key naming the element port itself is rejected — the element owns
 that port. Higher-order element ops nest (``list.map`` over ``list.map``)
 and remain fully resource-guarded: the internal evaluation choke point
 threads the caller's guard through every nesting level, so every element
-application at every depth is counted and timeout-checked.
+application at every depth is counted, timeout-checked and
+operand/result-capped (see ``_evaluate``).
 
 Chained element ops (``list.map`` since v1.1.0, ``list.filter`` since v1.2.0)
 ---------------------------------------------------------------------------
@@ -60,8 +61,8 @@ boolean-compatible — its declared output must be ``boolean`` or ``any``
 defense in depth. Mixing ``"op"`` and ``"ops"`` keys, an empty chain, or
 malformed entries are ``config`` errors. Every application at every chain
 position goes through the evaluation choke point: a 2-entry chain over N
-elements performs exactly ``2N`` counted, timeout-checked element
-applications (plus one for the map/filter node itself).
+elements performs exactly ``2N`` counted, timeout-checked, value-capped
+element applications (plus one for the map/filter node itself).
 
 ``logic.case`` (v1.2.0)
 -----------------------
@@ -829,8 +830,8 @@ def _apply_elements(op_name: str, elements: list, config: dict, guard) -> Any:
     (the element is kept when it is True). EVERY op application at every
     chain position — and every filter predicate application — goes through
     ``_evaluate`` and therefore through the resource guard: a 2-entry chain
-    over N elements performs exactly 2N counted, timeout-checked
-    applications.
+    over N elements performs exactly 2N counted, timeout-checked,
+    value-capped applications.
     """
     filtering = op_name == "list.filter"
     plans = _resolve_plans(op_name, config)
@@ -867,10 +868,29 @@ def _evaluate(op: str, inputs: dict | None, config: dict | None, guard) -> Any:
     application, including each element application of higher-order ops at
     every nesting depth. The interpreter passes its resource limiter here;
     the public :func:`evaluate_op` passes None, which keeps the public API
-    pure (the guard can only abort, never alter a result).
+    pure (the guard can only abort, never alter a result) and uncapped.
+
+    Resource caps (R-18): when the guard additionally provides
+    ``check_value(op, what, value)`` — the interpreter's limiter does —
+    every OPERAND is checked after type validation but BEFORE the op
+    function runs, and the RESULT immediately after it is computed
+    (shallow, per application: integer bits, string UTF-8 bytes, list
+    top-level length). A violation raises ``OpError(kind=
+    'resource_limit')`` before/after the application; a plain callable
+    guard without the hook keeps the pre-hardening protocol, so guards
+    are backwards compatible. Caps only reject executions — they never
+    change the value of an admitted one.
+
+    Known residual (honest): nothing here bounds the duration of a single
+    op application on legal-size operands; the wall-clock timeout is
+    enforced by the between-application guard call only. The operand caps
+    are the designed mitigation — see the interpreter's ``_Limiter`` for
+    what each cap bounds.
     """
+    check_value = None
     if guard is not None:
         guard()
+        check_value = getattr(guard, "check_value", None)
     spec = _REGISTRY.get(op)
     if spec is None:
         raise OpError("unknown_op", f"unknown op '{op}'")
@@ -909,9 +929,22 @@ def _evaluate(op: str, inputs: dict | None, config: dict | None, guard) -> Any:
                 "type_mismatch",
                 f"{op}: port '{port}' expects {expected}, got {_type_name(value)}",
             )
+    if check_value is not None:
+        # After type validation, before application: an oversized operand
+        # must never reach the op function (e.g. a 5M-digit int multiply).
+        for port, value in inputs.items():
+            check_value(op, f"input port '{port}'", value)
     if spec.higher_order:
-        return _apply_elements(op, inputs["l"], config, guard)
-    return _check_output(spec, spec.fn(inputs, config))
+        # Element applications recurse through _evaluate with the same
+        # guard: every element operand/result is capped at every depth.
+        result = _apply_elements(op, inputs["l"], config, guard)
+    else:
+        result = _check_output(spec, spec.fn(inputs, config))
+    if check_value is not None:
+        # Immediately after compute: amplification inside one application
+        # (replace/concat/multiply growth) is bounded here.
+        check_value(op, "result", result)
+    return result
 
 
 def evaluate_op(op: str, inputs: dict, config: dict | None = None) -> Any:

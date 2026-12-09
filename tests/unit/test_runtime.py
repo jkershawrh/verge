@@ -275,7 +275,15 @@ def test_timeout_fires_during_large_map():
         ],
         {"ref": "$n1"},
     )
-    limits = ExecutionLimits(max_node_evaluations=100_000_000, timeout_ms=5.0, max_output_bytes=10_000_000)
+    # This test pins the WALL-CLOCK timeout, so the per-value list cap
+    # (R-18, default max_list_len=100_000) is explicitly raised to admit
+    # the deliberately oversized 200k-element input; the timeout then
+    # fires mid-loop exactly as before the hardening. Not a weakening —
+    # the list cap has its own dedicated pins in test_runtime_resource_caps.
+    limits = ExecutionLimits(
+        max_node_evaluations=100_000_000, timeout_ms=5.0, max_output_bytes=10_000_000,
+        max_list_len=1_000_000,
+    )
     outcome = execute_graph(graph, list(range(200_000)), limits)
     assert outcome.status == "timeout"
     assert outcome.output is None
@@ -530,7 +538,14 @@ def test_build_execution_record_error_and_timeout_statuses():
         ],
         {"ref": "$n1"},
     )
-    limits = ExecutionLimits(max_node_evaluations=100_000_000, timeout_ms=5.0, max_output_bytes=10_000_000)
+    # max_list_len raised for the same reason as in
+    # test_timeout_fires_during_large_map: this pins the timeout status
+    # path for execution records, and the 200k input is deliberately
+    # oversized relative to the R-18 default list cap.
+    limits = ExecutionLimits(
+        max_node_evaluations=100_000_000, timeout_ms=5.0, max_output_bytes=10_000_000,
+        max_list_len=1_000_000,
+    )
     timeout_outcome = execute_graph(big_map, list(range(200_000)), limits)
     assert timeout_outcome.status == "timeout"
     record2 = build_execution_record(**_record_kwargs(timeout_outcome))

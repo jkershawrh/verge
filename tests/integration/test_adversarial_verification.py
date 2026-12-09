@@ -74,6 +74,78 @@ class _SlicingBackend:
         return trace
 
 
+class _AmplificationBackend:
+    """Proposes a string-amplification chain (adversarial K shape, scaled):
+    a small literal quadrupled by chained string.replace steps. The runtime
+    resource caps (R-18) must make every execution of this graph fail with
+    a typed resource_limit error inside the engine's default-limits
+    executor, so the proposal fails verification closed instead of
+    allocating unboundedly."""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def identity(self):
+        return self._inner.identity()
+
+    def reference(self, task_type, input_value):
+        return self._inner.reference(task_type, input_value)
+
+    def solve(self, task, *, seed=0, now=None):
+        trace = self._inner.solve(task, seed=seed, now=now)
+        if task["task_type"] == "data.string.normalize_email_list":
+            prev = {"literal": "A" * 1024}
+            for i in range(6):
+                sid = f"s_amp{i}"
+                trace["steps"].append({
+                    "step_id": sid,
+                    "op": "string.replace",
+                    "inputs": {"value": prev, "old": "A", "new": "AAAA"},
+                })
+                prev = {"ref": f"${sid}"}
+            trace["output_binding"] = {"normalized": {"ref": "$s_amp5"}}
+        return trace
+
+
+def test_resource_amplification_proposal_fails_closed_on_runtime_caps(tmp_path):
+    """R-18 seam: the sandbox caps are enforced end-to-end through the
+    engine's verification executor (wiring's default ExecutionLimits). A
+    proposal whose graph amplifies a literal past the string cap must leave
+    typed resource_limit failures in the retained negative evidence —
+    pre-hardening the executions completed and the evidence showed only
+    output mismatches."""
+    from verge.backends import make_alpha
+    from verge.wiring import build_engine
+
+    wired = build_engine(
+        root=tmp_path, backend=_AmplificationBackend(make_alpha())
+    )
+    task = _task("data.string.normalize_email_list",
+                 {"emails": ["a@b.co", "short@x.io"]})
+    result = wired.engine.submit(task, now=NOW, seed=0)
+
+    assert result.status == "error", (
+        f"amplification proposal was admitted — R-18 regression: {result.error}"
+    )
+    # Nothing admitted; negative evidence retained with the typed cap error.
+    assert list((tmp_path / "capabilities").glob("*.json")) == []
+    evidence_files = sorted((tmp_path / "evidence").glob("*.json"))
+    assert evidence_files
+    blob = "\n".join(f.read_text() for f in evidence_files)
+    assert "resource_limit" in blob, (
+        "negative evidence must name the typed resource_limit failure"
+    )
+    assert "max_string_bytes" in blob
+    # Every case execution stopped at the SAME early point: the 5th
+    # amplification (1024 -> 4096 -> 16384 -> 65536 -> 262144 ->
+    # 1048576 bytes, over the 1_000_000-byte cap) — a deterministic,
+    # load-independent proof (the exact measured size is recorded in the
+    # failure examples) that executions fail closed within a few
+    # applications instead of amplifying toward the old unbounded
+    # footprint.
+    assert "1048576 bytes" in blob
+
+
 def test_truncating_proposal_fails_verification(tmp_path):
     from verge.backends import make_alpha
     from verge.wiring import build_engine

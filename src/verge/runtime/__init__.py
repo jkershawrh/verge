@@ -16,8 +16,8 @@ Public surface (other agents build against these):
 Safety posture: executed graphs are untrusted input. The runtime performs
 pure data transformation only — no dynamic code execution, no network, no
 filesystem, no process spawning, no module loading at evaluation time.
-Evaluation budget, wall-clock timeout and output size are enforced by
-construction.
+Evaluation budget, wall-clock timeout, per-value operand/result caps, a
+cumulative allocation budget and output size are enforced by construction.
 """
 
 from .interpreter import ExecutionLimits, ExecutionOutcome, execute_graph

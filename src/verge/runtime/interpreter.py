@@ -1,8 +1,9 @@
 """Sandboxed deterministic interpreter for VERGE computational graphs.
 
-Executes an untrusted graph against the closed pure-op registry with three
-resource limits: an op-application budget, a wall-clock timeout and an
-output size guard.
+Executes an untrusted graph against the closed pure-op registry with
+layered resource limits (R-18 hardening): an op-application budget, a
+wall-clock timeout, per-value operand/result caps, a cumulative
+allocation budget over memoized results, and an output size guard.
 
 Guarantees:
 
@@ -34,14 +35,33 @@ Guarantees:
   each ``list.map``/``list.filter`` element application at every nesting
   depth and every chained-application position (the opset's evaluation
   choke point threads the limiter through).
+- Every op operand and result is capped per value (``max_int_bits``,
+  ``max_string_bytes``, ``max_list_len``; shallow checks at the choke
+  point — operands before application, results immediately after). A
+  violation is a typed ``OpError(kind='resource_limit')`` surfaced as
+  ``status='error'``, exactly like budget exhaustion. Caps only reject
+  executions; they never change the value of an admitted one.
+- Every memoized node result is accounted once against the cumulative
+  allocation budget ``max_total_output_bytes`` (approximate deep size,
+  cheap to compute); exceeding it fails with the same typed error. This
+  is what stops a graph of many legal-size intermediates from exhausting
+  memory cumulatively behind a small final output.
 - The wall clock is checked between applications; exceeding ``timeout_ms``
-  yields ``status='timeout'``.
+  yields ``status='timeout'``. KNOWN RESIDUAL: a single op application on
+  legal-size operands can still run longer than ``timeout_ms`` inside
+  that application — true intra-op interruption is not available in an
+  in-process Python interpreter. The per-value operand caps are the
+  designed mitigation: they bound operands to sizes at which no registry
+  op's work factor grows unboundedly (the measured 8.26 s single
+  ``number.multiply`` needed ~16.6M-bit operands, which the 20_000-bit
+  cap rejects before the application starts).
 - The final result is guarded: its canonical JSON encoding must serialize
   and fit within ``max_output_bytes``.
 """
 
 from __future__ import annotations
 
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -58,11 +78,58 @@ _INT_INDEX_RE = re.compile(r"^-?[0-9]+$")
 
 @dataclass
 class ExecutionLimits:
-    """Resource limits for one graph execution."""
+    """Resource limits for one graph execution.
+
+    Fail-closed configuration: this is a trusted platform API (like
+    ``records.build_execution_record``), so nonsense values raise
+    ``ValueError`` loudly at construction instead of being swallowed —
+    a negative budget would happen to fail closed, but ``timeout_ms=nan``
+    would silently never time out (NaN compares false against every
+    limit), which is a fail-OPEN hole. Count-like caps must be real
+    integers (booleans rejected); ``timeout_ms`` must be a finite
+    number. Zero is a valid, utterly restrictive cap (rejects
+    everything), not nonsense.
+    """
 
     max_node_evaluations: int = 10_000
     timeout_ms: float = 1000.0
     max_output_bytes: int = 1_000_000
+    # B1: per-value operand/result caps, enforced at the opset evaluation
+    # choke point (see the _Limiter docstring for what each one covers).
+    max_int_bits: int = 20_000
+    max_string_bytes: int = 1_000_000
+    max_list_len: int = 100_000
+    # B2: cumulative allocation budget over all memoized node results.
+    max_total_output_bytes: int = 64 * 1024 * 1024
+
+    _COUNT_FIELDS = (
+        "max_node_evaluations",
+        "max_output_bytes",
+        "max_int_bits",
+        "max_string_bytes",
+        "max_list_len",
+        "max_total_output_bytes",
+    )
+
+    def __post_init__(self) -> None:
+        for field in self._COUNT_FIELDS:
+            value = getattr(self, field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(
+                    f"ExecutionLimits.{field} must be an integer >= 0, "
+                    f"got {value!r}"
+                )
+        timeout = self.timeout_ms
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout < 0
+        ):
+            raise ValueError(
+                f"ExecutionLimits.timeout_ms must be a finite number >= 0, "
+                f"got {timeout!r}"
+            )
 
 
 @dataclass
@@ -84,18 +151,146 @@ class _TimeoutExceeded(Exception):
     """Internal: wall-clock timeout (maps to status 'timeout')."""
 
 
-class _Limiter:
-    """Resource guard invoked before every op application."""
+def _string_bytes(value: str) -> int:
+    """UTF-8 byte length of a string, measured consistently with the output
+    guard (which counts ``len(payload.encode("utf-8"))``).
 
-    __slots__ = ("_max_evaluations", "_timeout_ms", "_start", "count")
+    ``str.isascii()`` is O(1) in CPython (a flag read), giving the exact
+    byte count via ``len`` on the hot path — the encode fallback only runs
+    for non-ASCII strings, keeping per-application operand checks cheap.
+    """
+    if value.isascii():
+        return len(value)
+    return len(value.encode("utf-8"))
+
+
+# Approximate in-memory footprint constants (bytes) for cumulative
+# allocation accounting — deliberately platform-independent (never
+# sys.getsizeof) so accounting is deterministic across machines.
+_STR_OVERHEAD = 49
+_INT_OVERHEAD = 28
+_SCALAR_BYTES = 16
+_LIST_HEADER = 56
+_ELEMENT_SLOT = 8
+_MAP_HEADER = 64
+
+
+def _approx_size(value: Any) -> int:
+    """Cheap approximate deep byte size of a JSON-ish value.
+
+    Iterative (no recursion-depth limit) and cycle-safe (a self-referential
+    list smuggled in through the input is walked once, not forever). The
+    walk costs O(number of objects), not O(bytes): strings contribute an
+    O(1) ``isascii``/``len`` measure and ints an O(1) ``bit_length``, so a
+    huge string is accounted in constant time once per memoized result.
+
+    The result is an approximate in-memory footprint (content bytes plus
+    small per-object constants), NOT the canonical-JSON size the output
+    guard measures; a shared object referenced by several memoized results
+    is counted once per result, which is deliberately conservative in the
+    fail-closed direction. Non-JSON leaf values get a scalar placeholder —
+    they fail the output guard regardless.
+    """
+    total = 0
+    seen: set[int] = set()
+    stack: list[Any] = [value]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, str):
+            total += _STR_OVERHEAD + _string_bytes(current)
+        elif isinstance(current, bool) or current is None:
+            total += _SCALAR_BYTES
+        elif isinstance(current, int):
+            total += _INT_OVERHEAD + (current.bit_length() + 7) // 8
+        elif isinstance(current, float):
+            total += _SCALAR_BYTES + 8
+        elif isinstance(current, list):
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            total += _LIST_HEADER + _ELEMENT_SLOT * len(current)
+            stack.extend(current)
+        elif isinstance(current, dict):
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            total += _MAP_HEADER
+            for key, item in current.items():
+                total += _STR_OVERHEAD + (
+                    _string_bytes(key) if isinstance(key, str) else _SCALAR_BYTES
+                ) + _ELEMENT_SLOT
+                stack.append(item)
+        else:
+            total += _SCALAR_BYTES
+    return total
+
+
+class _Limiter:
+    """Resource guard invoked before every op application (R-18 hardening).
+
+    What is enforced, and where:
+
+    - ``__call__`` fires at the opset's single ``_evaluate`` choke point
+      before EVERY op application (including each higher-order element
+      application at every nesting depth): the op-application count must
+      stay under ``max_node_evaluations`` and the wall clock under
+      ``timeout_ms`` (checked between applications).
+    - ``check_value`` fires at the same choke point on every op OPERAND
+      (after type validation, before the op function runs) and on the
+      RESULT (immediately after it is computed): integers must stay at or
+      under ``max_int_bits`` bits, strings at or under ``max_string_bytes``
+      UTF-8 bytes, lists at or under ``max_list_len`` top-level elements.
+      Checks are shallow and O(1) in the value's content so a legal value
+      flowing through thousands of applications stays cheap. Maps are not
+      per-value capped (map values cannot be amplified by any registry op
+      the way multiply amplifies ints or concat/replace amplifies strings);
+      they are still caught by the cumulative budget below. Violations
+      raise ``OpError(kind='resource_limit')`` which the interpreter
+      surfaces as a clean ``status='error'`` result, exactly like
+      op-count exhaustion.
+    - ``account_result`` runs once per MEMOIZED node result (not per op
+      application): the approximate deep size of every value retained in
+      the evaluation memo is accumulated, and a run whose memoized results
+      together exceed ``max_total_output_bytes`` fails with the typed
+      resource_limit error. Per-value caps bound each single result, so
+      the total can only grow between applications, which is where all
+      budget checks run.
+
+    Known residual (honest): the wall clock is checked BETWEEN op
+    applications only. A single op application on legal-size operands can
+    still run longer than ``timeout_ms`` inside that application — true
+    intra-op interruption is not available in an in-process Python
+    interpreter. The operand caps are the designed mitigation: they bound
+    each operand to a size at which no registry op's work factor can grow
+    unboundedly (e.g. the measured 8.26 s ``number.multiply`` required
+    5M-digit operands, ~16.6M bits each, which the 20_000-bit cap rejects
+    before the application).
+    """
+
+    __slots__ = (
+        "_max_evaluations",
+        "_timeout_ms",
+        "_start",
+        "count",
+        "_max_int_bits",
+        "_max_string_bytes",
+        "_max_list_len",
+        "_max_total_output_bytes",
+        "_allocated",
+    )
 
     def __init__(self, limits: ExecutionLimits, start: float) -> None:
         self._max_evaluations = limits.max_node_evaluations
         self._timeout_ms = limits.timeout_ms
         self._start = start
         self.count = 0
+        self._max_int_bits = limits.max_int_bits
+        self._max_string_bytes = limits.max_string_bytes
+        self._max_list_len = limits.max_list_len
+        self._max_total_output_bytes = limits.max_total_output_bytes
+        self._allocated = 0
 
-    def check(self) -> None:
+    def __call__(self) -> None:
         if self.count >= self._max_evaluations:
             raise _BudgetExceeded(
                 f"node evaluation budget exceeded after {self.count} op "
@@ -107,6 +302,48 @@ class _Limiter:
                 f"execution timeout: exceeded wall-clock limit of {self._timeout_ms}ms"
             )
         self.count += 1
+
+    def check_value(self, op: str, what: str, value: Any) -> None:
+        """Per-value operand/result cap check (shallow, per application)."""
+        if isinstance(value, str):
+            size = _string_bytes(value)
+            if size > self._max_string_bytes:
+                raise OpError(
+                    "resource_limit",
+                    f"{op}: {what} is a string of {size} bytes, "
+                    f"exceeding max_string_bytes={self._max_string_bytes}",
+                )
+            return
+        if isinstance(value, bool):
+            return
+        if isinstance(value, int):
+            bits = value.bit_length()
+            if bits > self._max_int_bits:
+                raise OpError(
+                    "resource_limit",
+                    f"{op}: {what} is an integer of {bits} bits, "
+                    f"exceeding max_int_bits={self._max_int_bits}",
+                )
+            return
+        if isinstance(value, list):
+            length = len(value)
+            if length > self._max_list_len:
+                raise OpError(
+                    "resource_limit",
+                    f"{op}: {what} is a list of {length} elements, "
+                    f"exceeding max_list_len={self._max_list_len}",
+                )
+
+    def account_result(self, value: Any) -> None:
+        """Cumulative allocation accounting for one memoized node result."""
+        self._allocated += _approx_size(value)
+        if self._allocated > self._max_total_output_bytes:
+            raise OpError(
+                "resource_limit",
+                f"cumulative allocation of memoized results is approximately "
+                f"{self._allocated} bytes, exceeding "
+                f"max_total_output_bytes={self._max_total_output_bytes}",
+            )
 
 
 # --- structural pre-validation ----------------------------------------------
@@ -462,7 +699,10 @@ class _Engine:
                         inputs[port] = value["literal"]
                 else:
                     inputs[port] = value
-            result = opset._evaluate(op, inputs, config, self._limiter.check)
+            result = opset._evaluate(op, inputs, config, self._limiter)
+            # B2 once per memoized node result (never per re-reference):
+            # the value is retained by the memo, so it is retained memory.
+            self._limiter.account_result(result)
         except OpError as exc:
             if exc.node is None:
                 raise OpError(exc.kind, f"node '{nid}': {exc.message}", node=nid) from None
