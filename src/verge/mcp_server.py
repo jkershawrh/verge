@@ -22,10 +22,21 @@ Or programmatically:
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+
+from verge.gateway import (
+    RequestBodyTooLarge,
+    _body_too_large_jsonrpc,
+    _error_reference,
+    _read_json,
+)
+
+logger = logging.getLogger(__name__)
 
 _TOOLS = [
     {
@@ -94,7 +105,13 @@ def create_app(
 
     ``token``: when set, POST /mcp requires ``Authorization: Bearer
     <token>`` and fails CLOSED (401) otherwise; /health stays open for
-    probes. When None (dev/hermetic mode) no gate is applied."""
+    probes. When None (dev/hermetic mode) no gate is applied.
+
+    Request bodies are capped (VERGE_MAX_BODY_BYTES via the shared
+    gateway helper — 1 MiB default, 413 on overflow) and blocking tool
+    handlers dispatch through a threadpool so the event loop stays
+    responsive; handler failures return a generic internal error with a
+    server-side log reference, never exception detail."""
     import hmac as _hmac
 
     from verge.backends import make_alpha
@@ -216,7 +233,10 @@ def create_app(
                  "error": {"code": -32001, "message": "unauthorized"}},
                 status_code=401,
             )
-        body = await request.json()
+        try:
+            body = await _read_json(request)
+        except RequestBodyTooLarge as exc:
+            return _body_too_large_jsonrpc(exc.max_bytes)
         request_id = body.get("id")
         method = body.get("method")
 
@@ -243,9 +263,22 @@ def create_app(
                               "message": f"unknown tool: {name}"},
                 })
             try:
-                payload = handler(params.get("arguments") or {})
-            except Exception as exc:  # tool errors are results, not crashes
-                payload = {"error": f"{type(exc).__name__}: {exc}"}
+                # Handlers run blocking work (engine.submit reads and
+                # writes the registry); dispatch in a threadpool so the
+                # event loop stays responsive while a submit is in
+                # flight — the same fix the gateway /mcp route already
+                # has (audit A3).
+                payload = await run_in_threadpool(
+                    handler, params.get("arguments") or {}
+                )
+            except Exception:
+                # Audit A6: tool errors are results, not crashes — but
+                # the caller sees a generic error with a reference id;
+                # internal detail stays in server logs.
+                ref = _error_reference()
+                logger.exception("mcp_server tools/call %s failed (ref=%s)",
+                                 name, ref)
+                payload = {"error": f"internal error (ref: {ref})"}
             return {"jsonrpc": "2.0", "id": request_id,
                     "result": {"content": _text(payload)}}
         return JSONResponse({

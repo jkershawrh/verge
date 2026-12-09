@@ -8,9 +8,14 @@ Tools are grouped by function. Each tool either proxies to the component
 that implements it (performing the real call and returning its actual
 data) or states honestly that no such endpoint exists — never a bare
 "available" note. The gateway adds:
-  - Bearer-token authn (fail-closed without VERGE_MCP_TOKEN)
+  - Bearer-token authn (fail-closed without VERGE_MCP_TOKEN); every
+    /api/v1/* route sits behind the same gate
+  - A hard request-body cap (VERGE_MAX_BODY_BYTES, default 1 MiB) at
+    /mcp and the REST submit route — 413 on overflow, never an
+    unbounded read
   - Per-tool usage metering (cost attribution)
-  - Component health aggregation (system_status)
+  - Component health aggregation (system_status) with a short-TTL probe
+    cache so /health stays fast
   - Graceful degradation (a component being down doesn't kill the gateway)
 
 Service base URLs are env-configurable so deployments can point at real
@@ -23,6 +28,11 @@ Run: VERGE_MCP_TOKEN=<token> uv run python -m verge.gateway
 from __future__ import annotations
 
 import json
+import logging
+import os
+import re
+import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -30,6 +40,102 @@ from typing import Any
 from fastapi import FastAPI, Request
 from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
+
+#: Safe event-topic names (audit A4): letters, digits, dot, underscore,
+#: hyphen; must start with a letter or digit. No path separators, no
+#: leading dot, no parent refs — a topic reaches a filesystem join, so
+#: an unchecked one is an arbitrary-read primitive.
+_SAFE_TOPIC_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+#: Safe domain-kit names (audit A4): DNS-label-like. metadata.name
+#: reaches a provisioner that mkdirs/writes under <root>/domains/<name>,
+#: so anything looser is a write primitive.
+_SAFE_DOMAIN_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+
+#: Default cap on JSON request bodies (1 MiB). Overridable per deployment
+#: via VERGE_MAX_BODY_BYTES; overflow gets a 413-equivalent typed error.
+DEFAULT_MAX_BODY_BYTES = 1024 * 1024
+
+
+class RequestBodyTooLarge(Exception):
+    """A request body exceeded the configured size cap (audit A2)."""
+
+    def __init__(self, max_bytes: int, content_length: int | None = None):
+        self.max_bytes = max_bytes
+        self.content_length = content_length
+        detail = (
+            f" (Content-Length: {content_length})"
+            if content_length is not None else ""
+        )
+        super().__init__(f"request body exceeds {max_bytes} bytes{detail}")
+
+
+def _max_body_bytes() -> int:
+    """The request-body cap, read per request from VERGE_MAX_BODY_BYTES.
+
+    Fail-closed: a malformed or non-positive value falls back to the
+    default rather than disabling the cap — a typo in the env var must
+    never reopen an unbounded read.
+    """
+    raw = os.environ.get("VERGE_MAX_BODY_BYTES")
+    if raw is None:
+        return DEFAULT_MAX_BODY_BYTES
+    try:
+        cap = int(raw)
+    except ValueError:
+        return DEFAULT_MAX_BODY_BYTES
+    return cap if cap > 0 else DEFAULT_MAX_BODY_BYTES
+
+
+async def _read_json(request: Request, *, max_bytes: int | None = None) -> Any:
+    """Read and parse one JSON request body under a hard size cap.
+
+    A Content-Length above the cap is rejected before anything is read.
+    Chunked bodies (no Content-Length) are read incrementally via
+    ``request.stream()`` and the read aborts the moment the cap is
+    exceeded — the full body is never buffered, so a malicious stream
+    cannot grow memory past the cap. Raises :class:`RequestBodyTooLarge`
+    on overflow; the route renders it in its own response style.
+    """
+    cap = _max_body_bytes() if max_bytes is None else max_bytes
+    header = request.headers.get("content-length")
+    if header:
+        try:
+            declared = int(header)
+        except ValueError:
+            declared = None
+        if declared is not None and declared > cap:
+            raise RequestBodyTooLarge(cap, declared)
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > cap:
+            raise RequestBodyTooLarge(cap)
+        chunks.append(chunk)
+    return json.loads(b"".join(chunks))
+
+
+def _body_too_large_jsonrpc(max_bytes: int) -> JSONResponse:
+    """413 in the JSON-RPC routes' response style (id is unknown: the
+    body that would carry it was never read)."""
+    return JSONResponse(
+        {"jsonrpc": "2.0", "id": None,
+         "error": {"code": -32002,
+                   "message": (f"request body too large: exceeds "
+                               f"{max_bytes} bytes")}},
+        status_code=413,
+    )
+
+
+def _error_reference() -> str:
+    """Short opaque id correlating a generic client-visible error with
+    the full server-side log record (audit A6: callers must not learn
+    internal detail, operators must still be able to diagnose)."""
+    return secrets.token_hex(6)
+
 
 # ---------------------------------------------------------------------------
 # Tool definitions (the agent-facing catalog)
@@ -210,7 +316,7 @@ TOOL_CATALOG = [
     # --- Domain Kit Management (Phase 5) ---
     {
         "name": "provision_domain",
-        "description": "Provision a new domain from a kit definition. Creates oracle config, prompt template, collectors, and bootstrap.",
+        "description": "Admin only: provision a new domain from a kit definition. Creates oracle config, prompt template, collectors, and bootstrap under the domains root. metadata.name must be a DNS-label-like identifier (lowercase letters, digits, hyphens).",
         "inputSchema": {
             "type": "object",
             "required": ["kit"],
@@ -361,6 +467,12 @@ TOOL_CATALOG = [
 ]
 
 
+#: Upper bound on how many access-log entries /metrics scans per scrape
+#: (audit A3): the previous limit of 1,000,000 turned a metrics scrape
+#: into an unbounded in-memory traversal on the event loop.
+METRICS_SCAN_LIMIT = 10_000
+
+
 def _text(payload: dict) -> list:
     return [{"type": "text", "text": json.dumps(payload, default=str)}]
 
@@ -469,7 +581,43 @@ def create_gateway(
             return 5.0
         return value if value > 0 else 5.0
 
-    def _cascade_available() -> bool:
+    # --- probe result cache (audit A3) ---
+    # _system_status probes cascade and eval-cards with blocking urllib
+    # calls bounded by _probe_timeout(). A dead-but-slow endpoint (a
+    # firewalled DROP rather than a refused connection) stalls every
+    # scrape for the full timeout, and the k8s liveness probe kills the
+    # pod. Results are therefore cached for a short TTL so /health is
+    # served from memory; refreshes run off the event loop (a worker
+    # thread), never on it.
+    _probe_cache: dict[str, tuple[float, bool]] = {}
+
+    def _probe_cache_ttl() -> float:
+        """Probe-cache TTL from ``VERGE_PROBE_CACHE_SECONDS`` (default 10).
+
+        Fail-closed: malformed or non-positive values fall back to the
+        default — a typo in the env var must never disable the cache and
+        re-expose per-scrape blocking probes.
+        """
+        try:
+            value = float(os.environ.get("VERGE_PROBE_CACHE_SECONDS", "10"))
+        except ValueError:
+            return 10.0
+        return value if value > 0 else 10.0
+
+    def _cached_probe(component: str) -> bool | None:
+        entry = _probe_cache.get(component)
+        if entry is None:
+            return None
+        probed_at, ok = entry
+        if time.monotonic() - probed_at > _probe_cache_ttl():
+            return None
+        return ok
+
+    def _remember_probe(component: str, ok: bool) -> None:
+        _probe_cache[component] = (time.monotonic(), ok)
+
+    def _cascade_probe() -> bool:
+        """One raw HTTP health probe against the configured Cascade."""
         import urllib.request
 
         try:
@@ -477,6 +625,29 @@ def create_gateway(
                 f"{_cascade_base_url()}/health", timeout=_probe_timeout()
             ) as r:
                 return r.status == 200
+        except Exception:
+            return False
+
+    def _cascade_available() -> bool:
+        cached = _cached_probe("cascade")
+        if cached is not None:
+            return cached
+        ok = _cascade_probe()
+        _remember_probe("cascade", ok)
+        return ok
+
+    def _evalcards_probe() -> bool:
+        """One raw HTTP health probe against the configured eval-cards."""
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(
+                f"{_evalcards_base_url()}/healthz", timeout=_probe_timeout()
+            ) as r:
+                if r.status != 200:
+                    return False
+                body = json.loads(r.read().decode())
+                return body.get("ready") is True
         except Exception:
             return False
 
@@ -490,18 +661,12 @@ def create_gateway(
         answers /healthz with plain "ok": a bare 200 must not be
         reported as "eval_cards: ok".
         """
-        import urllib.request
-
-        try:
-            with urllib.request.urlopen(
-                f"{_evalcards_base_url()}/healthz", timeout=_probe_timeout()
-            ) as r:
-                if r.status != 200:
-                    return False
-                body = json.loads(r.read().decode())
-                return body.get("ready") is True
-        except Exception:
-            return False
+        cached = _cached_probe("eval_cards")
+        if cached is not None:
+            return cached
+        ok = _evalcards_probe()
+        _remember_probe("eval_cards", ok)
+        return ok
 
     def _cascade_call(
         method: str, path: str, payload: dict | None = None,
@@ -562,6 +727,15 @@ def create_gateway(
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         tenant = arguments.get("tenant", "default")
         include_explanation = arguments.get("include_explanation", False)
+        try:
+            extra_examples = _extra_examples(arguments.get("extra_examples"))
+        except ValueError as exc:
+            # Caller-input validation fails honestly, naming the
+            # malformed field: never silently dropped (that would weaken
+            # the acceptance evidence), and never masked as a generic
+            # internal error — audit A6 hides UNEXPECTED failures, and a
+            # malformed argument is expected and belongs to the caller.
+            return {"status": "refused", "error": str(exc)}
         task = {
             "task_id": f"gw-{int(time.time()*1000)}-0000-4000-8000-000000000000",
             "task_type": arguments["task_type"],
@@ -578,7 +752,7 @@ def create_gateway(
                     "name": "example",
                     "input": arguments["example_input"],
                     "expected": arguments["example_expected"],
-                }] + _extra_examples(arguments.get("extra_examples")),
+                }] + extra_examples,
             },
             "provenance": {"origin": "agent", "tenant": tenant, "created_at": now},
         }
@@ -987,6 +1161,10 @@ def create_gateway(
         return client.chain_status()
 
     def _system_status(_: dict) -> dict:
+        """Component health. The cascade/eval-cards answers come from the
+        short-TTL probe cache, so this is cheap to call from /health; a
+        cache miss runs the blocking probes inline — callers on the event
+        loop must dispatch it through a worker thread."""
         verge_ok = True
         try:
             _verge()
@@ -1004,24 +1182,66 @@ def create_gateway(
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
 
-    def _provision_domain(arguments: dict) -> dict:
-        """Phase 5: self-service domain kit provisioning."""
+    def _domains_root() -> Path:
+        """Root under which domain kits are provisioned (sibling of the
+        registry root; $HOME fallback preserved from Phase 5)."""
+        return (verge_root.parent / "domains"
+                if verge_root else Path.home() / ".verge-domains")
+
+    def _provision_domain(
+        arguments: dict, principal: dict | None = None,
+        raw_token: str | None = None,
+    ) -> dict:
+        """Phase 5: domain kit provisioning — admin only (audit A4).
+
+        Provisioning is a mutating platform operation, so the gate
+        mirrors issue_token's role check. ``metadata.name`` reaches a
+        provisioner that mkdirs/writes under ``<domains_root>/domains/
+        <name>``: it is validated against a DNS-label pattern BEFORE
+        any filesystem work, and the resolved target directory is
+        containment-checked inside the domains root as defense in
+        depth. A refused or invalid kit creates nothing.
+        """
+        if principal is None:
+            return {"status": "refused", "note": "caller identity unavailable"}
+        if principal.get("role") != "admin":
+            return {
+                "status": "refused",
+                "note": "provision_domain requires the admin role",
+            }
         kit = arguments.get("kit", {})
         if not isinstance(kit, dict) or "metadata" not in kit or "spec" not in kit:
             return {"error": "invalid kit: must have metadata and spec"}
         name = kit["metadata"].get("name")
         if not name:
             return {"error": "invalid kit: metadata.name is required"}
+        if not isinstance(name, str) or not _SAFE_DOMAIN_NAME_PATTERN.fullmatch(name):
+            return {
+                "error": (
+                    "invalid kit: metadata.name must be a DNS-label-like "
+                    "identifier (lowercase letters, digits, hyphens) — "
+                    "path separators and dots are refused"
+                ),
+            }
         try:
             provisioner = _state.get("provisioner")
             if provisioner is None:
                 from verge.domain_kit import DomainKitProvisioner
 
                 provisioner = DomainKitProvisioner(
-                    platform_root=verge_root.parent / "domains"
-                    if verge_root else Path.home() / ".verge-domains"
+                    platform_root=_domains_root()
                 )
                 _state["provisioner"] = provisioner
+            domains_root = _domains_root()
+            target = domains_root / "domains" / name
+            # Defense in depth: the pattern already excludes separators
+            # and parent refs; the resolved directory must still live
+            # inside the domains root (symlinks included).
+            if not target.resolve().is_relative_to(domains_root.resolve()):
+                return {
+                    "error": "invalid kit: metadata.name escapes the "
+                             "domains root",
+                }
             return provisioner.provision(kit)
         except Exception as exc:
             return {"error": f"provisioning failed: {exc}"}
@@ -1033,8 +1253,7 @@ def create_gateway(
                 from verge.domain_kit import DomainKitProvisioner
 
                 provisioner = DomainKitProvisioner(
-                    platform_root=verge_root.parent / "domains"
-                    if verge_root else Path.home() / ".verge-domains"
+                    platform_root=_domains_root()
                 )
                 _state["provisioner"] = provisioner
             return {"domains": provisioner.list_domains()}
@@ -1432,12 +1651,27 @@ def create_gateway(
         """Kafka: consume recent events from a topic.
 
         Reads from the local event store (prototype) or Kafka (production).
+
+        Path-traversal hardening (audit A4): ``topic`` reaches a
+        filesystem join, so it is validated against a strict safe
+        pattern AND the resolved path is containment-checked inside the
+        events root (defense in depth). Unsafe topics get a typed error
+        and no file is read.
         """
         topic = arguments.get("topic", "")
         limit = arguments.get("limit", 10)
 
         if not topic:
             return {"events": [], "error": "topic is required"}
+        if not isinstance(topic, str) or not _SAFE_TOPIC_PATTERN.fullmatch(topic):
+            return {
+                "events": [],
+                "error": (
+                    "invalid topic: must be letters, digits, dots, "
+                    "underscores or hyphens, starting with a letter or "
+                    "digit; no path separators, no leading dot"
+                ),
+            }
 
         # Try the local event store (prototype mode) — check both
         # verge_root/events and verge_root.parent/events
@@ -1450,6 +1684,14 @@ def create_gateway(
 
         for events_root in candidates:
             topic_file = events_root / f"{topic}.jsonl"
+            # Defense in depth: the pattern above already excludes
+            # separators and parent refs; the resolved path must still
+            # live inside the events root (symlinks included).
+            if not topic_file.resolve().is_relative_to(events_root.resolve()):
+                return {
+                    "events": [],
+                    "error": "invalid topic: path escapes the events root",
+                }
             if topic_file.exists():
                 lines = topic_file.read_text().splitlines()
                 events = []
@@ -1470,8 +1712,29 @@ def create_gateway(
                     f"Kafka integration requires deployment.",
         }
 
+    # --- mutation serialization (audit A5) ---
+    # tools/call dispatches handlers through a threadpool, but every
+    # state-mutating path is whole-file read-then-write: the promotion
+    # ledger rewrites the entire JSONL file per append (with fsync in
+    # the middle), the token store rewrites tokens.json, and the domain
+    # provisioner mkdirs/writes. Concurrent mutations therefore read the
+    # same snapshot and the last write wins — silently lost records,
+    # i.e. authority corruption. One coarse lock per app gives
+    # single-writer semantics; read paths stay lock-free. The lock is
+    # acquired inside the threadpool-resident handler wrapper, never in
+    # async code, so a queued mutation never blocks the event loop.
+    mutation_lock = threading.Lock()
+
+    def _serialized(handler):
+        def run(*args, **kwargs):
+            with mutation_lock:
+                return handler(*args, **kwargs)
+        return run
+
+    submit_task_serialized = _serialized(_submit_task)
+
     handlers = {
-        "submit_task": _submit_task,
+        "submit_task": submit_task_serialized,
         "list_capabilities": _list_capabilities,
         "get_capability": _get_capability,
         "verge_stats": _verge_stats,
@@ -1485,7 +1748,7 @@ def create_gateway(
         "verify_receipt": _verify_receipt,
         "chain_status": _chain_status,
         "system_status": _system_status,
-        "provision_domain": _provision_domain,
+        "provision_domain": _serialized(_provision_domain),
         "list_domains": _list_domains,
         "tenant_analytics": _tenant_analytics,
         "verify_agent": _verify_agent,
@@ -1494,9 +1757,9 @@ def create_gateway(
         "score_value": _score_value,
         "consume_events": _consume_events,
         "explain_capability": _explain_capability,
-        "revoke_capability": _revoke_capability,
-        "rotate_token": _rotate_token,
-        "issue_token": _issue_token,
+        "revoke_capability": _serialized(_revoke_capability),
+        "rotate_token": _serialized(_rotate_token),
+        "issue_token": _serialized(_issue_token),
     }
 
     # --- auth ---
@@ -1522,6 +1785,16 @@ def create_gateway(
             store = TokenStore(tokens_root)
             _state["token_store"] = store
         return store.verify(value) is not None
+
+    def _rest_unauthorized() -> JSONResponse:
+        """401 for REST routes — same gate as /mcp, REST response style.
+
+        The REST surface mirrors MCP tools, so it inherits the same
+        authentication requirement: a configured token is mandatory
+        (bearer, shared or TokenStore-issued). Without this the /api/v1/*
+        routes were an unauthenticated side door around the MCP gate.
+        """
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
 
     def _get_principal(request: Request) -> dict:
         """Extract principal info from the request for logging."""
@@ -1576,9 +1849,10 @@ def create_gateway(
         No prometheus_client dependency — the surface is small enough to
         format by hand. Sources: AccessLogger (request counters, duration
         histogram), UsageTracker (cache hits, LLM calls avoided) and the
-        capability registry (gauge).
+        capability registry (gauge). The access-log scan is bounded by
+        METRICS_SCAN_LIMIT so a scrape stays O(limit), not O(log size).
         """
-        entries = _get_access_logger().recent(limit=1_000_000)
+        entries = _get_access_logger().recent(limit=METRICS_SCAN_LIMIT)
         lines: list[str] = []
 
         # Requests by (tool, status) — from the access log
@@ -1635,7 +1909,10 @@ def create_gateway(
     # --- endpoints ---
     @app.get("/health")
     async def health():
-        return _system_status({})
+        # Served from the probe cache; a stale/missing cache is refreshed
+        # inside a worker thread so the blocking urllib probes never run
+        # on the event loop (audit A3).
+        return await run_in_threadpool(_system_status, {})
 
     @app.get("/dashboard")
     async def dashboard():
@@ -1681,7 +1958,10 @@ def create_gateway(
                  "error": {"code": -32001, "message": "unauthorized"}},
                 status_code=401,
             )
-        body = await request.json()
+        try:
+            body = await _read_json(request)
+        except RequestBodyTooLarge as exc:
+            return _body_too_large_jsonrpc(exc.max_bytes)
         request_id = body.get("id")
         method = body.get("method")
 
@@ -1763,7 +2043,8 @@ def create_gateway(
             try:
                 # Tools that need the caller's identity receive the
                 # resolved principal alongside their arguments.
-                if name in {"rotate_token", "issue_token", "revoke_capability"}:
+                if name in {"rotate_token", "issue_token",
+                            "revoke_capability", "provision_domain"}:
                     auth_header = request.headers.get("authorization", "")
                     _, _, raw_bearer = auth_header.partition(" ")
                     payload = await run_in_threadpool(
@@ -1782,8 +2063,14 @@ def create_gateway(
                         handler, params.get("arguments") or {},
                     )
                 call_status = "ok"
-            except Exception as exc:
-                payload = {"error": f"{type(exc).__name__}: {exc}"}
+            except Exception:
+                # Audit A6: internal detail (exception types, messages,
+                # paths) stays in server logs; the caller sees a generic
+                # error with a reference id for correlation.
+                ref = _error_reference()
+                logger.exception("gateway tools/call %s failed (ref=%s)",
+                                 name, ref)
+                payload = {"error": f"internal error (ref: {ref})"}
                 call_status = "error"
             access_logger.log(
                 principal=principal_info["principal"],
@@ -1808,32 +2095,122 @@ def create_gateway(
         })
 
     # --- REST API surface (mirrors MCP tools for non-MCP consumers) ---
+    # Every /api/v1/* route passes the same authn gate as /mcp (A1):
+    # no unauthenticated side door around the bearer-token gate.
+
+    REST_SUBMIT_LABEL = "rest:submit_task"
 
     @app.post("/api/v1/tasks")
     async def rest_submit_task(request: Request):
-        body = await request.json()
+        if not _authorized(request):
+            return _rest_unauthorized()
+        principal_info = _get_principal(request)
+        access_logger = _get_access_logger()
+        rest_start = time.monotonic()
+
+        # Same rate limiter as the MCP equivalent, keyed by the
+        # authenticated principal's tenant (never a client-claimed one)
+        # and a route label. Exhausted budgets get a 429 carrying
+        # retry_after_seconds, like /mcp.
+        rate = _get_rate_limiter().check_with_details(
+            principal_info["tenant"], REST_SUBMIT_LABEL
+        )
+        if not rate["allowed"]:
+            access_logger.log(
+                principal=principal_info["principal"],
+                role=principal_info["role"],
+                tenant=principal_info["tenant"],
+                tool=REST_SUBMIT_LABEL, status="rate_limited",
+                duration_ms=(time.monotonic() - rest_start) * 1000,
+            )
+            return JSONResponse({
+                "error": (
+                    f"rate limit exceeded: {rate['max_calls']} calls per "
+                    f"{rate_limit_window_seconds:g}s allowed for tenant "
+                    f"'{principal_info['tenant']}' on {REST_SUBMIT_LABEL}"
+                ),
+                "retry_after_seconds": rate["retry_after_seconds"],
+            }, status_code=429)
+
+        try:
+            body = await _read_json(request)
+        except RequestBodyTooLarge as exc:
+            access_logger.log(
+                principal=principal_info["principal"],
+                role=principal_info["role"],
+                tenant=principal_info["tenant"],
+                tool=REST_SUBMIT_LABEL, status="body_too_large",
+                duration_ms=(time.monotonic() - rest_start) * 1000,
+            )
+            return JSONResponse(
+                {"error": "request body too large",
+                 "max_bytes": exc.max_bytes},
+                status_code=413,
+            )
         tenant = request.headers.get("X-Tenant", body.get("tenant", "default"))
         body["tenant"] = tenant
-        return _submit_task(body)
+        # _submit_task runs blocking work (engine, model calls, upstream
+        # HTTP) — same dispatch discipline as /mcp tools/call: run it in
+        # a worker thread so the event loop stays responsive (audit A3).
+        # The serialized wrapper gives single-writer semantics over the
+        # registry/ledger, exactly like the MCP submit (audit A5).
+        try:
+            payload = await run_in_threadpool(submit_task_serialized, body)
+        except Exception:
+            # Audit A6: generic 500 with a reference id; the detail goes
+            # to server logs only.
+            ref = _error_reference()
+            logger.exception("REST submit failed (ref=%s)", ref)
+            access_logger.log(
+                principal=principal_info["principal"],
+                role=principal_info["role"],
+                tenant=principal_info["tenant"],
+                tool=REST_SUBMIT_LABEL, status="error",
+                duration_ms=(time.monotonic() - rest_start) * 1000,
+                arguments_summary=f"ref={ref}",
+            )
+            return JSONResponse(
+                {"error": f"internal error (ref: {ref})"}, status_code=500
+            )
+        access_logger.log(
+            principal=principal_info["principal"],
+            role=principal_info["role"],
+            tenant=principal_info["tenant"],
+            tool=REST_SUBMIT_LABEL, status="ok",
+            duration_ms=(time.monotonic() - rest_start) * 1000,
+        )
+        return payload
 
     @app.get("/api/v1/capabilities")
-    async def rest_list_capabilities():
+    async def rest_list_capabilities(request: Request):
+        if not _authorized(request):
+            return _rest_unauthorized()
         return _list_capabilities({})
 
     @app.get("/api/v1/capabilities/{capability_id}")
-    async def rest_get_capability(capability_id: str):
+    async def rest_get_capability(request: Request, capability_id: str):
+        if not _authorized(request):
+            return _rest_unauthorized()
         return _get_capability({"capability_id": capability_id})
 
     @app.get("/api/v1/tenants/{tenant}/analytics")
-    async def rest_tenant_analytics(tenant: str):
+    async def rest_tenant_analytics(request: Request, tenant: str):
+        if not _authorized(request):
+            return _rest_unauthorized()
         return _tenant_analytics({"tenant": tenant})
 
     @app.get("/api/v1/status")
-    async def rest_status():
-        return _system_status({})
+    async def rest_status(request: Request):
+        if not _authorized(request):
+            return _rest_unauthorized()
+        # Same loop-safety rule as /health: system_status probes
+        # components with blocking HTTP — dispatch to a worker thread.
+        return await run_in_threadpool(_system_status, {})
 
     @app.get("/api/v1/domains")
-    async def rest_list_domains():
+    async def rest_list_domains(request: Request):
+        if not _authorized(request):
+            return _rest_unauthorized()
         return _list_domains({})
 
     return app

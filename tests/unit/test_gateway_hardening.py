@@ -137,6 +137,29 @@ def test_rate_limit_scopes_to_tools_call_only(tmp_path):
 # ─── Task 2: Prometheus /metrics ──────────────────────────────────────
 
 
+def test_metrics_scan_is_bounded(tmp_path, monkeypatch):
+    """Audit A3: /metrics scanned up to 1,000,000 access-log entries on
+    the event loop. The scan must be bounded (default 10,000) so a busy
+    gateway cannot turn a metrics scrape into an unbounded traversal."""
+    from verge import auth
+
+    seen = {}
+    original = auth.AccessLogger.recent
+
+    def spy(self, limit=100, principal=None, tool=None):
+        seen["limit"] = limit
+        return original(self, limit=limit, principal=principal, tool=tool)
+
+    monkeypatch.setattr(auth.AccessLogger, "recent", spy)
+    client = _client(tmp_path)
+    r = client.get("/metrics")
+    assert r.status_code == 200
+    assert seen["limit"] <= 10_000, (
+        f"/metrics scanned {seen['limit']} access-log entries — the scan "
+        "must be bounded"
+    )
+
+
 def test_metrics_endpoint_returns_prometheus_text(tmp_path):
     client = _client(tmp_path)
     _call(client, "system_status", {})
