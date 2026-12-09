@@ -135,10 +135,32 @@ class EakClient:
 # ─── Guardian Integration ────────────────────────────────────────────
 
 class GuardianClient:
-    """Client for the Guardian safety coprocessor."""
+    """Client for the Guardian safety coprocessor.
 
-    def __init__(self, url: str = "http://localhost:8080"):
+    Real response contract (POST /validate) is
+    {"allowed": bool, "reason": str, "verdict_id": str, "confidence": float}.
+    The previous code read a "safe"/"violations"/"compliance" shape the
+    real service never sends, so a reachable Guardian's verdicts were
+    effectively ignored: every live response mapped to safe=False defaults.
+
+    Degraded-mode posture is explicit and configurable. Default is
+    fail-open and documented: the VERGE sandbox is the hard runtime gate
+    and Guardian is an advisory validation signal, so an unreachable
+    Guardian reports "unavailable" rather than inventing a verdict. Pass
+    fail_closed=True (or set VERGE_GUARDIAN_FAIL_CLOSED=1) to make an
+    unreachable or erroring Guardian deny the validation instead.
+    """
+
+    def __init__(self, url: str = "http://localhost:8080",
+                 fail_closed: bool | None = None):
+        import os
+
         self._url = url.rstrip("/")
+        if fail_closed is None:
+            fail_closed = os.environ.get(
+                "VERGE_GUARDIAN_FAIL_CLOSED", ""
+            ).strip().lower() in {"1", "true", "yes", "on"}
+        self._fail_closed = fail_closed
 
     def available(self) -> bool:
         try:
@@ -150,6 +172,13 @@ class GuardianClient:
     def validate_action(self, action: dict) -> dict:
         """Validate an action against safety and compliance rules."""
         if not self.available():
+            if self._fail_closed:
+                return {
+                    "safe": False,
+                    "validated": False,
+                    "status": "unavailable",
+                    "note": "Guardian unreachable; failing closed",
+                }
             return {
                 "safe": True,  # fail-open for safety validation (VERGE sandbox is the hard gate)
                 "validated": False,
@@ -158,14 +187,27 @@ class GuardianClient:
             }
         try:
             result = _http_post(f"{self._url}/validate", {"action": action})
-            return {
-                "safe": result.get("safe", False),
+            safe = bool(result.get("allowed", False))
+            response = {
+                "safe": safe,
                 "validated": True,
-                "violations": result.get("violations", []),
-                "compliance": result.get("compliance", {}),
+                "reason": result.get("reason", ""),
+                "verdict_id": result.get("verdict_id", ""),
+                "confidence": result.get("confidence"),
                 "status": "checked",
             }
+            if not safe:
+                response["note"] = "Guardian denied the action"
+            return response
         except Exception as exc:
+            if self._fail_closed:
+                return {
+                    "safe": False,
+                    "validated": False,
+                    "status": "error",
+                    "error": str(exc),
+                    "note": "Guardian error; failing closed",
+                }
             return {
                 "safe": True,
                 "validated": False,
