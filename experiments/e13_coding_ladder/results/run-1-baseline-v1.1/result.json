@@ -1,0 +1,65 @@
+{
+  "scope": "REAL proposers (claude-haiku D-015; granite3.3:8b; qwen2.5:7b), graded synthetic coding-task ladder D1-D5, hidden references scored on unseen adversarial+seeded probes. Admission = correct-on-probes (verification-equivalent for this study). One bounded repair round (engine-mirroring). The curve maps where the binding barrier migrates: format -> compile -> semantics, and how graph size grows with difficulty.",
+  "backend_kind": "real-api",
+  "ladder_digest": "6833fcb34ca18f10af64291fbf4ca4984950d979edbd7eb498e6abda66ac4b68",
+  "per_level": {
+    "D1-lexical": {
+      "tasks": 4,
+      "format_validity": 0.75,
+      "compile_rate": 0.75,
+      "admission_rate": 0.25,
+      "median_graph_nodes": 5,
+      "consensus_tasks": 0,
+      "consensus_all_correct": 0,
+      "false_agreement_tasks": 0
+    },
+    "D2-structural": {
+      "tasks": 4,
+      "format_validity": 0.917,
+      "compile_rate": 0.917,
+      "admission_rate": 0.0,
+      "median_graph_nodes": 4,
+      "consensus_tasks": 0,
+      "consensus_all_correct": 0,
+      "false_agreement_tasks": 0
+    },
+    "D3-conditional": {
+      "tasks": 4,
+      "format_validity": 0.75,
+      "compile_rate": 0.75,
+      "admission_rate": 0.0,
+      "median_graph_nodes": 2,
+      "consensus_tasks": 0,
+      "consensus_all_correct": 0,
+      "false_agreement_tasks": 0
+    },
+    "D4-tree": {
+      "tasks": 4,
+      "format_validity": 0.417,
+      "compile_rate": 0.417,
+      "admission_rate": 0.0,
+      "median_graph_nodes": 1,
+      "consensus_tasks": 1,
+      "consensus_all_correct": 0,
+      "false_agreement_tasks": 1
+    },
+    "D5-codegen": {
+      "tasks": 4,
+      "format_validity": 0.833,
+      "compile_rate": 0.833,
+      "admission_rate": 0.0,
+      "median_graph_nodes": 6,
+      "consensus_tasks": 0,
+      "consensus_all_correct": 0,
+      "false_agreement_tasks": 0
+    }
+  },
+  "status": "complete",
+  "experiment_id": "e13-coding-ladder",
+  "ran_at": "2026-10-21T00:00:00Z",
+  "environment": {
+    "python": "3.14.6",
+    "verge": "0.1.0",
+    "commit": "b140aa0"
+  }
+}
