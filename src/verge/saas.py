@@ -15,9 +15,22 @@ of truth and this tracker as a read cache.
 from __future__ import annotations
 
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any
+
+#: Default bound on usage events retained per tenant (audit F13): a
+#: long-running gateway must not accumulate memory without limit.
+DEFAULT_MAX_EVENTS_PER_TENANT = 10_000
+
+#: Default ceiling on tracked (tenant, tool) rate-limit windows (audit
+#: F13): one key per distinct pair, live or expired-but-unswept.
+DEFAULT_MAX_KEYS = 10_000
+
+#: Distinct-key admissions between full sweeps of expired windows
+#: (audit F13): bounds sweep cost to O(stored keys) once per
+#: SWEEP_INTERVAL admissions — amortized O(keys / admissions) per call.
+SWEEP_INTERVAL = 256
 
 
 @dataclass
@@ -31,10 +44,34 @@ class UsageEvent:
 
 
 class UsageTracker:
-    """Per-tenant usage tracking and analytics."""
+    """Per-tenant usage tracking and analytics.
 
-    def __init__(self):
-        self._events: list[UsageEvent] = []
+    Retained events are bounded per tenant (audit F13):
+    ``max_events_per_tenant`` (default ``DEFAULT_MAX_EVENTS_PER_TENANT``)
+    keeps only the newest N recorded events per tenant, so a
+    long-running gateway does not accumulate memory without bound.
+    There are no separate all-time aggregate counters — every statistic
+    below is computed over the retained (newest) events only. Once a
+    tenant passes the cap its oldest events are dropped and its
+    reported numbers describe the retained window, not full history.
+    """
+
+    def __init__(self, *, max_events_per_tenant: int = DEFAULT_MAX_EVENTS_PER_TENANT):
+        if (
+            isinstance(max_events_per_tenant, bool)
+            or not isinstance(max_events_per_tenant, int)
+        ):
+            raise ValueError(
+                "max_events_per_tenant must be an integer > 0, got "
+                f"{max_events_per_tenant!r}"
+            )
+        if max_events_per_tenant <= 0:
+            raise ValueError(
+                "max_events_per_tenant must be an integer > 0, got "
+                f"{max_events_per_tenant}"
+            )
+        self._max_events_per_tenant = max_events_per_tenant
+        self._events: dict[str, deque[UsageEvent]] = {}
 
     def record(
         self,
@@ -45,13 +82,17 @@ class UsageTracker:
         duration_ms: float,
         llm_calls: int,
     ) -> None:
-        self._events.append(UsageEvent(
+        tenant_events = self._events.get(tenant)
+        if tenant_events is None:
+            tenant_events = deque(maxlen=self._max_events_per_tenant)
+            self._events[tenant] = tenant_events
+        tenant_events.append(UsageEvent(
             tenant=tenant, capability_id=capability_id,
             status=status, duration_ms=duration_ms, llm_calls=llm_calls,
         ))
 
     def _tenant_events(self, tenant: str) -> list[UsageEvent]:
-        return [e for e in self._events if e.tenant == tenant]
+        return list(self._events.get(tenant, ()))
 
     def tenant_summary(self, tenant: str) -> dict:
         events = self._tenant_events(tenant)
@@ -122,16 +163,39 @@ class UsageTracker:
         }
 
     def all_tenants(self) -> list[str]:
-        return sorted({e.tenant for e in self._events})
+        """Tenants with at least one retained event (sorted)."""
+        return sorted(self._events)
 
 
 class RateLimiter:
-    """Per-tenant, per-tool sliding-window rate limiter."""
+    """Per-tenant, per-tool sliding-window rate limiter.
 
-    def __init__(self, *, max_calls: int = 100, window_seconds: float = 60.0):
+    The window store is bounded (audit F13): keys with no live events
+    are evicted by an amortized sweep — run every ``SWEEP_INTERVAL``
+    distinct-key admissions, and on every admission while the store
+    sits at its ``max_keys`` ceiling. If the ceiling is saturated with
+    LIVE keys, the least recently active one is evicted to admit the
+    new key: the limiter degrades by forgetting a cold window budget,
+    never by refusing a live caller outright.
+    """
+
+    def __init__(self, *, max_calls: int = 100, window_seconds: float = 60.0,
+                 max_keys: int = DEFAULT_MAX_KEYS):
+        if isinstance(max_keys, bool) or not isinstance(max_keys, int):
+            raise ValueError(f"max_keys must be an integer > 0, got {max_keys!r}")
+        if max_keys <= 0:
+            raise ValueError(f"max_keys must be an integer > 0, got {max_keys}")
         self._max = max_calls
         self._window = window_seconds
+        self._max_keys = max_keys
         self._calls: dict[tuple[str, str], list[float]] = {}
+        self._admissions = 0
+
+    @property
+    def tracked_keys(self) -> int:
+        """(tenant, tool) windows currently stored — live ones plus any
+        that expired but have not yet been swept."""
+        return len(self._calls)
 
     def _key(self, tenant: str, tool: str) -> tuple[str, str]:
         return (tenant, tool)
@@ -143,6 +207,41 @@ class RateLimiter:
                 t for t in self._calls[key] if now - t < self._window
             ]
 
+    def _sweep(self, now: float) -> int:
+        """Drop keys with no live events; tighten partially-expired ones.
+
+        Returns the number of keys dropped (audit F13: expired keys are
+        never retained forever).
+        """
+        dropped = 0
+        for key in list(self._calls):
+            calls = self._calls[key]
+            live = [t for t in calls if now - t < self._window]
+            if not live:
+                del self._calls[key]
+                dropped += 1
+            elif len(live) != len(calls):
+                self._calls[key] = live
+        return dropped
+
+    def _admit(self, key: tuple[str, str], now: float) -> None:
+        """Store a new key, bounding the key space (audit F13).
+
+        Amortized sweep first (every SWEEP_INTERVAL admissions), then
+        the ceiling: drop expired keys, and if the store is still
+        saturated with live keys, evict the least recently active one —
+        forgetting a cold window beats refusing a live caller.
+        """
+        self._admissions += 1
+        if self._admissions % SWEEP_INTERVAL == 0:
+            self._sweep(now)
+        if len(self._calls) >= self._max_keys:
+            self._sweep(now)
+            while len(self._calls) >= self._max_keys:
+                coldest = min(self._calls, key=lambda k: self._calls[k][-1])
+                del self._calls[coldest]
+        self._calls[key] = []
+
     def check(self, tenant: str, tool: str) -> bool:
         """Check if a call is allowed. Records the call if it is."""
         key = self._key(tenant, tool)
@@ -151,8 +250,10 @@ class RateLimiter:
         calls = self._calls.get(key, [])
         if len(calls) >= self._max:
             return False
+        if key not in self._calls:
+            self._admit(key, now)
+            calls = self._calls[key]
         calls.append(now)
-        self._calls[key] = calls
         return True
 
     def check_with_details(self, tenant: str, tool: str) -> dict:
@@ -170,7 +271,9 @@ class RateLimiter:
                 "calls_in_window": len(calls),
                 "max_calls": self._max,
             }
+        if key not in self._calls:
+            self._admit(key, now)
+            calls = self._calls[key]
         calls.append(now)
-        self._calls[key] = calls
         return {"allowed": True, "calls_in_window": len(calls),
                 "max_calls": self._max}

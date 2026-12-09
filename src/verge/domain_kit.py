@@ -13,10 +13,27 @@ This makes domain onboarding a single API call or YAML apply.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from verge.hashing import digest_json
+
+#: Safe domain names (audit A4 follow-up): DNS-label-like — lowercase
+#: letters, digits, hyphens; at most 63 characters. No path separators,
+#: no dots, no parent refs: ``metadata.name`` reaches
+#: ``<root>/domains/<name>`` on the filesystem when the provisioner is
+#: called directly, not only through the gateway's boundary check.
+_SAFE_DOMAIN_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+
+
+class InvalidDomainName(ValueError):
+    """A kit's ``metadata.name`` is not safe to provision (audit A4).
+
+    Subclasses ``ValueError`` — the house validation error — so both the
+    typed ``except InvalidDomainName`` and a conventional
+    ``except ValueError`` catch it.
+    """
 
 
 class DomainKitProvisioner:
@@ -27,10 +44,31 @@ class DomainKitProvisioner:
         self._root.mkdir(parents=True, exist_ok=True)
 
     def provision(self, kit: dict) -> dict:
-        """Provision a domain from a kit definition. Returns the result."""
+        """Provision a domain from a kit definition. Returns the result.
+
+        ``metadata.name`` is validated HERE, inside the provisioner, not
+        only at the gateway tool boundary (audit A4 follow-up): it must
+        be a DNS-label-like identifier, and the resolved target
+        directory must live inside the platform root. An unsafe name
+        raises ``InvalidDomainName`` before any filesystem work, so a
+        refused kit creates nothing.
+        """
         name = kit["metadata"]["name"]
         tenant = kit["metadata"].get("tenant", "default")
+        if not isinstance(name, str) or not _SAFE_DOMAIN_NAME.fullmatch(name):
+            raise InvalidDomainName(
+                "metadata.name must be a DNS-label-like identifier "
+                "(lowercase letters, digits, hyphens; max 63 chars), "
+                f"got {name!r}"
+            )
         domain_root = self._root / "domains" / name
+        # Defense in depth: a pattern-clean name can still land outside
+        # the platform root when a path component is a symlink; the
+        # resolved target must stay inside the resolved root.
+        if not domain_root.resolve().is_relative_to(self._root.resolve()):
+            raise InvalidDomainName(
+                f"metadata.name {name!r} resolves outside the platform root"
+            )
         domain_root.mkdir(parents=True, exist_ok=True)
 
         result = {

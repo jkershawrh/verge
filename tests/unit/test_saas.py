@@ -131,3 +131,166 @@ def test_usage_tracker_serializes_for_dashboard():
     assert "llm_calls_avoided" in dashboard
     assert "capabilities" in dashboard
     json.dumps(dashboard)  # JSON-serializable
+
+
+# ─── audit F13: long-running in-memory state must be bounded ───────────
+#
+# UsageTracker appended events without bound and RateLimiter never evicted
+# (tenant, tool) keys — both leak memory for the lifetime of a gateway.
+
+
+def test_usage_tracker_bounds_retained_events_at_default_cap():
+    """F13: above the per-tenant cap the oldest events are dropped.
+
+    Observed red before the fix: the tracker retained all 10,001 events
+    (unbounded growth through the public summary).
+    """
+    from verge.saas import DEFAULT_MAX_EVENTS_PER_TENANT, UsageTracker
+
+    tracker = UsageTracker()
+    for _ in range(DEFAULT_MAX_EVENTS_PER_TENANT + 1):
+        tracker.record(tenant="acme", capability_id="cap1",
+                       status="ok", duration_ms=2.0, llm_calls=0)
+    summary = tracker.tenant_summary("acme")
+    assert summary["total_executions"] == DEFAULT_MAX_EVENTS_PER_TENANT
+
+
+def test_usage_tracker_cap_keeps_newest_events():
+    """The bound keeps the NEWEST events; all statistics describe them."""
+    from verge.saas import UsageTracker
+
+    tracker = UsageTracker(max_events_per_tenant=5)
+    for i in range(1, 9):  # 8 events; only the newest 5 survive
+        tracker.record(tenant="acme", capability_id=f"cap-{i}",
+                       status="ok", duration_ms=float(i),
+                       llm_calls=1 if i == 8 else 0)
+
+    summary = tracker.tenant_summary("acme")
+    assert summary["total_executions"] == 5
+    # retained events are 4..8 — the newest five
+    assert summary["avg_duration_ms"] == 6.0          # mean(4, 5, 6, 7, 8)
+    assert summary["total_llm_calls"] == 1            # only event 8's call kept
+    assert summary["llm_calls_avoided"] == 4
+    assert summary["cache_hit_rate"] == 0.8           # 4 of 5 were cached
+    assert summary["capabilities_used"] == 5
+    ranked = {c["capability_id"] for c in tracker.capability_ranking("acme")}
+    assert ranked == {"cap-4", "cap-5", "cap-6", "cap-7", "cap-8"}
+
+
+def test_usage_tracker_cap_validation_is_fail_closed():
+    """Nonsense caps are refused at construction, never silently taken."""
+    from verge.saas import UsageTracker
+
+    for bad in (0, -1, True, 1.5, "many", None):
+        with pytest.raises(ValueError):
+            UsageTracker(max_events_per_tenant=bad)
+
+
+def test_usage_tracker_cap_is_per_tenant():
+    """One tenant hitting the cap does not evict another tenant's events."""
+    from verge.saas import UsageTracker
+
+    tracker = UsageTracker(max_events_per_tenant=3)
+    for i in range(6):
+        tracker.record(tenant="acme", capability_id="cap",
+                       status="ok", duration_ms=1.0, llm_calls=0)
+    tracker.record(tenant="beta", capability_id="cap",
+                   status="ok", duration_ms=2.0, llm_calls=0)
+
+    assert tracker.tenant_summary("acme")["total_executions"] == 3
+    assert tracker.tenant_summary("beta")["total_executions"] == 1
+
+
+def test_usage_tracker_queries_do_not_register_tenants():
+    """Control: querying an unknown tenant creates no state."""
+    from verge.saas import UsageTracker
+
+    tracker = UsageTracker(max_events_per_tenant=3)
+    tracker.record(tenant="beta", capability_id="c", status="ok",
+                   duration_ms=1.0, llm_calls=0)
+
+    assert tracker.tenant_summary("ghost")["total_executions"] == 0
+    assert tracker.capability_ranking("ghost") == []
+    assert tracker.all_tenants() == ["beta"]
+
+
+def test_rate_limiter_evicts_expired_keys_on_admission():
+    """F13: one-shot tenants beyond the window must not leak keys.
+
+    A new key admitted at the ceiling triggers a sweep that drops keys
+    with no live events; live keys keep their semantics.
+    """
+    from verge.saas import RateLimiter
+
+    limiter = RateLimiter(max_calls=1, window_seconds=0.1, max_keys=5)
+    for i in range(5):
+        assert limiter.check(f"tenant-{i}", "tool") is True
+    assert limiter.tracked_keys == 5
+
+    time.sleep(0.25)  # every window above expires
+    assert limiter.check("tenant-4", "tool") is True   # one key live again
+    assert limiter.check("tenant-9", "tool") is True   # new key admitted
+    assert limiter.tracked_keys == 2  # the live tenant-4 + new tenant-9
+
+    # live-key behavior is unchanged across the sweep
+    assert limiter.check("tenant-4", "tool") is False
+
+
+def test_rate_limiter_sweeps_stale_keys_between_admissions():
+    """The amortized sweep bounds growth even far below the ceiling."""
+    from verge.saas import SWEEP_INTERVAL, RateLimiter
+
+    limiter = RateLimiter(max_calls=2, window_seconds=0.1)
+    for i in range(SWEEP_INTERVAL - 1):
+        assert limiter.check(f"one-shot-{i}", "tool") is True
+    assert limiter.tracked_keys == SWEEP_INTERVAL - 1
+
+    time.sleep(0.25)  # all of those windows expire
+    assert limiter.check("latecomer", "tool") is True
+    assert limiter.tracked_keys == 1  # only the freshly admitted key remains
+
+
+def test_rate_limiter_never_refuses_under_key_saturation():
+    """A ceiling saturated with live keys forgets the coldest key —
+    the limiter degrades by resetting a budget, never by refusing."""
+    from verge.saas import RateLimiter
+
+    limiter = RateLimiter(max_calls=3, window_seconds=60.0, max_keys=2)
+    assert limiter.check("acme", "tool") is True
+    assert limiter.check("beta", "tool") is True
+    assert limiter.tracked_keys == 2
+
+    # third live key at the ceiling: admitted, coldest key evicted
+    assert limiter.check("gamma", "tool") is True
+    assert limiter.tracked_keys == 2
+
+    # the evicted tenant re-admits with a forgotten (reset) budget
+    assert limiter.check("acme", "tool") is True    # re-admitted: 1 live call
+    assert limiter.check("acme", "tool") is True    # 2 live
+    assert limiter.check("acme", "tool") is True    # 3 live — budget full
+    assert limiter.check("acme", "tool") is False   # 4th blocked, max_calls=3
+
+
+def test_rate_limiter_max_keys_validation_is_fail_closed():
+    """Nonsense key ceilings are refused at construction."""
+    from verge.saas import RateLimiter
+
+    for bad in (0, -3, True, 2.5, "many", None):
+        with pytest.raises(ValueError):
+            RateLimiter(max_calls=1, window_seconds=1.0, max_keys=bad)
+
+
+def test_rate_limiter_default_construction_bound_unchanged():
+    """Control: default construction keeps today's call semantics."""
+    from verge.saas import DEFAULT_MAX_KEYS, RateLimiter
+
+    limiter = RateLimiter(max_calls=2, window_seconds=60)
+    assert limiter.check("acme", "tool") is True
+    assert limiter.check("acme", "tool") is True
+    assert limiter.check("acme", "tool") is False
+    details = limiter.check_with_details("acme", "tool")
+    assert details["allowed"] is False
+    assert details["retry_after_seconds"] > 0
+    # the stored default ceiling matches the documented constant
+    assert RateLimiter().tracked_keys == 0
+    assert DEFAULT_MAX_KEYS >= 1
