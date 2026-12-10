@@ -4,6 +4,14 @@
 MCP endpoint, collectors push data via Kafka, and the system handles routing,
 verification, execution, governance, and audit — invisibly.
 
+> **Phase-numbering map (2026-12-10):** this document's Phase 1–5 is the
+> PRODUCT track. The research phases (ROADMAP.md Phase 0–6) are a
+> different numbering: research Phase 4 ≈ product Phase 1 groundwork,
+> research Phase 5a/5b (real-model validation, opset expansion) runs
+> alongside product Phases 1–4, research Phase 6 (opset v2 side-effect
+> class) is the prerequisite for Tier-1 use cases #2/#3 below. A row in
+> one numbering never describes the other.
+
 **Architecture principle**: MCP calls in, governed execution out. Agents don't
 know how the system works. Domain kits are configuration, not code. The oracle
 emerges from Cascade's memory, bootstrapped by Kafka replay.
@@ -234,6 +242,15 @@ Total: ~12 weeks to SaaS
 ```
 
 ## What already exists (no work needed)
+
+> **Maturity caveat (2026-12-10):** "built, tested" here means a working
+> research-grade implementation exists — NOT production hardening. Our
+> own recon (INTEGRATION_MATRIX.md) records the real spread: EAK is
+> fixture-bound, shared-enterprise-memory measured NO-GO 30/100,
+> agent-promotion has no committed evidence artifacts, agentic-memory-
+> cascade has 6 tests. The one-day MCP-wrapper estimates below cover the
+> wiring, not the hardening gap; treat INTEGRATION_MATRIX as the
+> per-component source of truth when scheduling.
 
 | Component | Status | Location |
 |---|---|---|

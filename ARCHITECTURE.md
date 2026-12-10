@@ -69,6 +69,33 @@ EVIDENCE_REGISTER.md.
 | — | `src/verge/engine/` — the vertical slice orchestrating L1→L9 | MVP | principal |
 | — | `src/verge/economics/` — total-cost-per-verified-task ledger | MVP | principal |
 
+## Product shell (Phases 2–5) — module map addendum
+
+The nine-layer map above describes the RESEARCH CORE. The production
+surface grew around it (the 2026-12-09 audit found this doc claiming to
+"reflect what is actually built" while omitting the entire shell):
+
+| Module | Status | Role |
+|---|---|---|
+| `src/verge/gateway.py` | shipped (pilot) | Unified MCP gateway — 27 tools, JSON-RPC + REST mirrors, bearer authn on every route, per-principal roles/tenants, rate limiting, body caps, single-writer mutations, admin-gated authorize/revoke |
+| `src/verge/mcp_server.py` | shipped | Minimal 4-tool hermetic server (the fallback surface; no revocation/authority tools) |
+| `src/verge/auth.py` | shipped | Principal tokens (hashed at rest) + access logging |
+| `src/verge/saas.py` | shipped | Usage tracking (bounded per-tenant retention) + rate limiting (key eviction, saturation-safe) |
+| `src/verge/dashboard.py` | prototype | Single-file HTML dashboard at `/dashboard` |
+| `src/verge/domain_kit.py` | prototype | Domain-kit provisioning (name-validated, traversal-safe) |
+| `src/verge/evaluation_card.py` | shipped (Phase 2 pilot) | Eval-card reference validation (D-017) |
+| `src/verge/oracle.py` | prototype | CascadeMemoryOracle — Cascade recall as verification oracle (unwired by default) |
+| `src/verge/integrations.py` | shipped | Honest HTTP clients (ARE, EAK, Guardian, eval-cards) — degrade to "unavailable", never fabricate |
+| `src/verge/kafka_topics.py` | design doc | Topic design as data (documentation-as-code) |
+| `src/verge/kafka_publisher.py` | **unwired** | Prototype JSONL "topic" publisher — no production consumer yet |
+| `src/verge/feedback.py` | **unwired** | Cross-component feedback collector — Phase-loop-5 design residue, referenced by nothing |
+
+**Known structural debt, stated plainly:** `gateway.py` is a ~2,300-line
+closure-based monolith carrying 15% of the codebase with private-attribute
+reach-ins (audit top-10 risk #4 — it has not yet been decomposed);
+two parallel MCP servers with divergent submit semantics exist by
+migration rather than by design.
+
 ## Structural rules
 
 1. **Modules exchange contract-validated dicts**, not live objects, at every

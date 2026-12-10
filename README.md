@@ -91,7 +91,7 @@ L1 Task contracts → L2 Cascade routing → L3 Capability registry
 
 | Layer | Module | Detail |
 |---|---|---|
-| L1 | `contracts/schemas/` | 9 versioned JSON Schemas (8 with golden valid+invalid examples; `event-envelope` registered but not yet golden-covered) |
+| L1 | `contracts/schemas/` | 9 versioned JSON Schemas, each with golden valid+invalid examples (the completeness test derives from disk — a future 10th schema cannot silently skip CDD) |
 | L2 | `src/verge/cascade/` | Domain-consumer adapter over real cascade-compression@3efd16e |
 | L3 | `src/verge/registry/` | Content-addressed store; hash-chain ledger; optional ARE anchoring |
 | L4 | `src/verge/backends/` | Simulated α/β + Ollama + OpenAI-compat (racmaas, EnMaaS, vLLM, KServe) |

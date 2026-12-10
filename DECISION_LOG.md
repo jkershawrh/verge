@@ -73,6 +73,20 @@ house methodology: CDD → TDD → EDD → BDD.
 uv 0.11.29 with pinned `uv.lock`; runtime deps minimal (jsonschema only);
 dev deps pytest/behave/hypothesis. Hermetic, reproducible, fast.
 
+**Amended 2026-12-10 — decision drift corrected after the audit found
+this row no longer described reality.** Runtime deps are jsonschema +
+`fastapi` + `uvicorn` (the unified gateway, D-018, made them runtime
+dependencies — the row was never updated). `hypothesis` was declared
+from day one but never imported by any test or source file; removed
+2026-12-10 together with its lock entries (`uv lock` re-resolved from
+52 to 49 packages; everything green). The uv that resolves the lock is
+now **0.13.8** (was 0.11.29), and the Containerfile builder image is
+pinned to that tag (was the moving `uv:latest`). The base image remains
+`python:3.12-slim` while `requires-python` floors at 3.10 and local
+tooling targets newer CPythons — the small version spread is known and
+deliberate; hermetic and reproducible via the lock file, not via a
+single interpreter everywhere.
+
 ## D-009 — 2026-10-21 — Verification engine decoupled via dependency injection
 
 The verification engine receives `graph_validator` and `executor` as injected

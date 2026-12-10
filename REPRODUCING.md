@@ -10,8 +10,11 @@ uv sync                          # create .venv from the pinned lock
 uv run python rubric/score.py    # TDD/BDD/EDD/CDD/CBT matrix
 ```
 
-Expected at time of writing: PASS — all five suites GREEN (807+ executed
-tests). The matrix refuses to average statuses: any failed suite is RED,
+Expected at time of writing: PASS — all five suites GREEN (~1,193–1,195
+executed tests; CDD 25: the 9th schema's golden pair plus a hardened
+completeness test joined on 2026-12-10). Matrix counts are snapshots —
+the current count lives in the EVIDENCE_REGISTER freshness note;
+the matrix refuses to average statuses: any failed suite is RED,
 any missing suite is AMBER.
 
 ## Simulated-backend experiments (no models required)

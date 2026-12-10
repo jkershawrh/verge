@@ -41,6 +41,16 @@ dataset digest recorded before any candidate is measured.
    disk; a hypothesis is never marked on intention.
 5. **Honest labeling**: result manifests carry `backend_kind: "simulated"`
    and claim scopes copied from the underlying evidence records.
+6. **Directory naming (audit note, 2026-12-10)** — historically two
+   spellings exist per experiment group and they mean different things:
+   the **runner** package uses `snake_case` (`experiments/e2_selfcompile/`
+   holding `run.py`), while the **frozen data** uses `kebab-case`
+   (`experiments/e2-selfcompile/dataset.jsonl`) — the EDD suite reads
+   kebab datasets and some historical register rows cite either. Result
+   directories live under the runner package
+   (`e13_coding_ladder/results/…`). No renames are planned (paths are
+   load-bearing: digests and register rows point at them) — new
+   experiments should simply follow the convention.
 
 ## Dataset construction (MVP)
 

@@ -63,6 +63,8 @@ Statuses are never averaged into a production claim.
 
 | 44 | Honest meters and mechanics: refusal paths report `1 + repairs` llm_calls (was hardcoded 1 — cost-per-verified-task accounting understated refused work); explanation routing names the actual task type with families under `authorized_families` via a new public engine property (was a mislabeled engine-private SET reaching across the boundary); same-millisecond gateway task ids no longer collide (uuid segment; id surfaced in the response); `score_value` labels $0.01/3s as fixed placeholders, not "(conservative)"; all REST GET handlers dispatch through the threadpool; SaaS state bounded (per-tenant usage deque cap 10k; rate-limiter key eviction, never-refuse-under-saturation); `DomainKitProvisioner` validates names internally (traversal refused with nothing created) | GREEN | unit scope; bounded-state caps change HEADLINE freshness honestly: usage statistics are computed over the newest N retained events (docstring) | commits `9463357` (state bounding + provisioner — carried onto main by the guardian-contract merge) and `c5386ca` (meters + mechanics); red-first: 2 engine accounting tests, 3 gateway mechanics tests, 1 REST-GET loop test (its first measurement corrected — the blocked loop swallows the sleep behind which the old style hid), 5 domain-kit + 10 saas tests |
 
+| 45 | Doc-and-build drift round (audit residuals): every schema on disk is golden-covered (event-envelope pair added; the completeness test now derives from the directory so a future 10th schema cannot silently skip CDD — the pair is rejected/accepted for all the right reasons); the production image stops lying (curl healthcheck that could never pass on python:3.12-slim replaced with stdlib; uv builder pinned 0.13.8 not :latest; `VERGE_ROOT=/data/registry` default kills the F15 self-DoS trap; tests+rubric dropped from the image); unused `hypothesis` dependency removed (lock 52→49, nothing ever imported it); the repo manifest now deploys the gateway it claims to (8791, real env var, probe timeouts, R-21 single-replica rationale, pointer to the authoritative pilot path); ARCHITECTURE module-map addendum lists the actual product shell incl. two honestly-UNWIRED modules; D-008 amended (the fastapi/uvicorn runtime deps and the uv 0.13.8 reality it omitted); R-16/R-19 cross-references repaired to REPORT.md's real probe letters (I, P4-2); the two experiment-directory spellings documented as convention; PRODUCT_ROADMAP gains the product↔research phase map and the component-maturity caveat | GREEN | goldens: CDD suite; build/build-deps: image not rebuilt here (next pilot build validates end-to-end); docs: read-level corrections cross-checked against INTEGRATION_MATRIX/REPORT.md | commit `3b94d11`; docs commit (this round); CDD red-first: 2 new golden cases + the hardened completeness test observed red on the missing pair |
+
 ### Re-verification (row 39, 2026-11-22)
 
 Re-checked rather than assumed, two days after the gate run and against the
@@ -117,7 +119,10 @@ repeated whenever the credential is rotated or the image moves.
   and as of 2026-12-10, after the P2 authorization round (`c5386ca`,
   plus `9463357` via the guardian-contract merge), the matrix is
   **TDD 1147, BDD 8, EDD 3, CDD 23, CBT 14 — 1,195 executed, 0 failed**
-  (CBT 14 with the local ARE ledger service up).
+  (CBT 14 with the local ARE ledger service up); and after the same-day
+  doc-drift round (`3b94d11`, which adds the event-envelope golden
+  pair and hardens the completeness test) **CDD is 25** — total
+  **1,195 measured without the ARE service / 1,197 with it**.
   Earlier rows are lower because they describe earlier trees, not because
   coverage shrank. A current count belongs here, not by rewriting a
   historical row.
