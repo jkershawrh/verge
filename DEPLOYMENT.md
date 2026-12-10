@@ -11,7 +11,7 @@ gaps below are the reason.
 | Container image recipe | `Containerfile` (non-root, locked deps, persistent `/data`) |
 | OpenShift manifests | `manifests/openshift/deployment.yaml` (Deployment + PVC + Service + edge-TLS Route, token from a Secret) |
 | MCP authn gate | `VERGE_MCP_TOKEN` required — the server **fails closed** without it; constant-time bearer check; `/health` stays open for probes |
-| Anchored ledger mode | `AreLedger` injection (R-07 closed, live-tested) |
+| Anchored ledger mode | `AreLedger` injection (R-07 closed, live-tested) — single-node anchoring only, R-07's own residual; NOT HA — multi-replica authority needs the multiwriter design (`docs/DESIGN_MULTIWRITER_LEDGER.md`) |
 | Hardening knobs | `VERGE_MAX_BODY_BYTES` (request-body cap, default 1 MiB, fail-closed), `VERGE_PROBE_CACHE_SECONDS` (health-probe result TTL, default 10s) — commits `f8871d9`/`49ef1a9`; `VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE` (=1/true/yes/on restores the pre-R-20 automatic authorization for oracle-less novel types — an explicit TRUST decision, default off; see D-020) — commit `c5386ca` |
 
 **The running pilot image (`5ad229d`, validated 2026-11-20) predates the
@@ -122,7 +122,11 @@ the first authenticated request.
 2. **Tenant isolation** — the registry is single-tenant; `provenance.tenant`
    is recorded but not enforced.
 3. **Principal authentication (R-16)** — the token gate authenticates the
-   *endpoint*, not *principals*; promotion/revocation remain ops-side only.
+   *endpoint*, not *principals*. The `revoke_capability` /
+   `authorize_capability` MCP tools are admin-gated and their promotion
+   records carry the authenticated token identity (D-020) — but identity
+   itself is unverified, and the deployed shared token makes every
+   producer an admin. The drafted closure: `docs/DESIGN_PRINCIPAL_AUTHN.md`.
 4. **Backend authorization** — racmaas use is bounded to experiments
    (D-015). Cluster consumption needs an EnMaaS/local-vLLM backend decision
    or an explicit re-authorization.
