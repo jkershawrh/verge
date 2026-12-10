@@ -26,6 +26,7 @@ SCHEMA_FOR_EXAMPLE = {
     "execution-record": "verge.execution-record",
     "trace": "verge.trace",
     "experiment-manifest": "verge.experiment",
+    "event-envelope": "verge.event-envelope",
 }
 
 
@@ -69,7 +70,17 @@ class TestGoldenExamples:
 
 
 def test_every_schema_has_golden_examples():
-    for stem in SCHEMA_FOR_EXAMPLE:
+    """Every schema ON DISK must have a golden valid+invalid pair —
+    derived from the directory, not from the hand-maintained mapping,
+    so the next added schema cannot silently skip CDD coverage (the
+    event-envelope schema shipped without golden examples and without
+    coverage for months, invisible to this very test until the
+    2026-12-09 audit — this hardening closes that blindness)."""
+    on_disk = {p.stem for p in SCHEMA_DIR.glob("*.json")}
+    assert on_disk == set(SCHEMA_FOR_EXAMPLE), (
+        f"schema/mapping drift: {on_disk ^ set(SCHEMA_FOR_EXAMPLE)}"
+    )
+    for stem in on_disk:
         assert (EXAMPLE_DIR / f"{stem}.valid.json").exists(), stem
         assert (EXAMPLE_DIR / f"{stem}.invalid.json").exists(), stem
 

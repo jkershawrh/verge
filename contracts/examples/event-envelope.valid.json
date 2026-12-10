@@ -1,0 +1,19 @@
+{
+  "event_id": "b1a6cafe-1234-4d3a-9f2e-0a1b2c3d4e5f",
+  "event_type": "task.submitted",
+  "source": "gateway",
+  "timestamp": "2026-12-10T21:03:13Z",
+  "tenant": "acme",
+  "domain": "observability-ops",
+  "correlation_id": "gw-1765412593-9f2e0a1b2c3d",
+  "payload": {
+    "task_id": "gw-1765412593-9f2e0a1b2c3d",
+    "task_type": "data.string.normalize_email_list",
+    "lane": "generative",
+    "llm_calls": 1
+  },
+  "metadata": {
+    "trace_id": "tr-77c1d0e5a9b3",
+    "principal": "shared-token"
+  }
+}

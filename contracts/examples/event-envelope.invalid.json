@@ -1,0 +1,6 @@
+{
+  "event_type": "task.submitted",
+  "source": "gateway",
+  "payload": "not-an-object",
+  "unknown_top_level_field": true
+}

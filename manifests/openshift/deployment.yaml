@@ -1,70 +1,98 @@
-# OpenShift manifests — VERGE MCP server (pre-pilot artifacts, NOT applied)
-
+# OpenShift manifests — VERGE gateway (hermetic single-tenant deployment)
+#
+# This is the MINIMAL hermetic manifest from the repo artifacts. The
+# REAL pilot deployment (validated 83/83 on 2026-11-20, image
+# verge-gateway:5ad229d) lives in the governed-ai-platform repo with
+# its own manifests, quotas and network policies — this file predates
+# that pilot, deployed the wrong server (the 4-tool mcp_server on
+# 8790 with a placeholder image), and had drifted from what actually
+# runs; refreshed 2026-12-10 to match the Containerfile's gateway CMD.
+# For the pilot path (cross-build, cluster registry, rollout, revert)
+# follow DEPLOYMENT.md — it is authoritative.
+#
 # Apply with a namespace and token secret of your choosing, e.g.:
 #   oc new-project verge-pilot
-#   oc create secret generic verge-mcp-token --from-literal=token=$(openssl rand -hex 24)
+#   oc create secret generic verge-gateway-token --from-literal=token=$(openssl rand -hex 24)
 #   oc apply -f manifests/openshift/
----
+###
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: verge-mcp
+  name: verge-gateway
   labels:
-    app: verge-mcp
+    app: verge-gateway
 spec:
-  replicas: 1
+  replicas: 1  # single replica is a constraint, not a choice: the JSONL
+  # ledger is whole-file append-rewrite — cross-process concurrent
+  # mutations lose records (risk R-21). Any multi-replica step requires
+  # external serialization or the ARE-anchored ledger as sole writer.
   selector:
     matchLabels:
-      app: verge-mcp
+      app: verge-gateway
   template:
     metadata:
       labels:
-        app: verge-mcp
+        app: verge-gateway
     spec:
       containers:
-        - name: verge-mcp
-          image: quay.io/example/verge-mcp:0.1.0  # replace with your registry
+        - name: verge-gateway
+          # Build for the cluster arch and tag by COMMIT, never :latest
+          # (imagePullPolicy: Always + :latest = silent drift, nothing
+          # to roll back to — see DEPLOYMENT.md):
+          #   podman build --platform linux/amd64 -f Containerfile \
+          #     -t verge-gateway:$(git rev-parse --short HEAD)
+          image: quay.io/EXAMPLE-ORG/verge-gateway:REPLACE-WITH-COMMIT
           ports:
-            - containerPort: 8790
+            - containerPort: 8791
           env:
             - name: VERGE_ROOT
-              value: /data
-            - name: VERGE_MCP_PORT
-              value: "8790"
+              # Registry UNDER the volume: the gateway writes tokens,
+              # access log, domains and events at VERGE_ROOT's PARENT,
+              # so the root must not be the volume root itself.
+              value: /data/registry
+            - name: VERGE_GATEWAY_PORT
+              value: "8791"
             - name: VERGE_MCP_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: verge-mcp-token
+                  name: verge-gateway-token
                   key: token
           volumeMounts:
-            - name: registry
+            - name: data
               mountPath: /data
           readinessProbe:
             httpGet:
               path: /health
-              port: 8790
+              port: 8791
             initialDelaySeconds: 3
+            timeoutSeconds: 2
           livenessProbe:
             httpGet:
               path: /health
-              port: 8790
+              port: 8791
             initialDelaySeconds: 10
+            timeoutSeconds: 2
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
               cpu: "1"
-              memory: 512Mi
+              memory: 1Gi
+              # Headroom over the runtime's bounded blowup: R-18 caps
+              # retained graph memory at 64 MiB and per-op operands at
+              # 1 MiB/20k-bit values, so a hostile graph can no longer
+              # OOM the pod — the limit covers interpreter + FastAPI
+              # baseline plus the bounded budget.
       volumes:
-        - name: registry
+        - name: data
           persistentVolumeClaim:
-            claimName: verge-registry
+            claimName: verge-data
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: verge-registry
+  name: verge-data
 spec:
   accessModes:
     - ReadWriteOnce
@@ -75,23 +103,26 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: verge-mcp
+  name: verge-gateway
 spec:
   selector:
-    app: verge-mcp
+    app: verge-gateway
   ports:
-    - port: 8790
-      targetPort: 8790
+    - port: 8791
+      targetPort: 8791
 ---
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
-  name: verge-mcp
+  name: verge-gateway
 spec:
   to:
     kind: Service
-    name: verge-mcp
+    name: verge-gateway
   port:
-    targetPort: 8790
+    targetPort: 8791
   tls:
     termination: edge
+    # TLS terminates at the edge; the hop to the pod is plaintext —
+    # restrict who reaches the Service with a NetworkPolicy rather
+    # than relying on route TLS alone (the pilot runs from: [] open).
