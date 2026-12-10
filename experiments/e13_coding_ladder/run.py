@@ -11,6 +11,7 @@ Run: uv run python -m experiments.e13_coding_ladder.run
 
 from __future__ import annotations
 
+import sys
 import time
 
 from experiments._lib import NOW, write_result
@@ -76,12 +77,29 @@ def _correct(task: dict, graph: dict, probes: list[dict]) -> bool:
 
 
 def main() -> int:
+    # Run labels and proposer overrides follow the e1_real interface
+    # (949a7e7: "run labels now supported on all runners") — e13 had
+    # been missed, and its default run-1 path had already been
+    # overwritten once by the enmaas control run; a keyed label is
+    # mandatory for envelope-shift re-runs. Default proposer set
+    # unchanged (protocol frozen HERE); passing positional models runs
+    # a subset/superset and is recorded verbatim in the result.
+    args = sys.argv[1:]
+    run_label = "run-1"
+    proposers = []
+    for arg in args:
+        if arg.startswith("--run="):
+            run_label = arg.split("=", 1)[1]
+        else:
+            proposers.append(arg)
+    proposers = proposers or list(PROPOSERS)
+
     tasks = ladder_tasks(tasks_per_level=4)
     levels = {}
     for task in tasks:
         probes = probes_for(task)
         proposals = {}
-        for proposer in PROPOSERS:
+        for proposer in proposers:
             backend = make_backend(proposer, max_attempts=3, timeout_s=300)
             t0 = time.time()
             try:
@@ -174,13 +192,14 @@ def main() -> int:
             "semantics, and how graph size grows with difficulty."
         ),
         "backend_kind": "real-api",
+        "proposers": proposers,
         "ladder_digest": digest_json(
             [{"level": t["level"], "id": t["task_id"]} for t in tasks]
         ),
         "per_level": summary,
         "status": "complete",
     }
-    out = write_result("e13-coding-ladder", payload)
+    out = write_result("e13-coding-ladder", payload, run=run_label)
     print(f"[e13] complete -> {out}")
     return 0
 
