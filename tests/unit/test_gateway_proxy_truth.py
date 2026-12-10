@@ -20,7 +20,8 @@ These tests pin the honest contract:
   ``VERGE_EVALCARDS_URL`` (localhost defaults), so a k8s deployment can
   point the gateway at real services.
 - ``tools/list`` never advertises a tool the gateway cannot dispatch, and
-  the advertised count matches TOOL_CATALOG (25).
+  the advertised count matches TOOL_CATALOG (27 — authorize_capability
+  joined the catalog with the R-20 authorization-hold work).
 """
 
 import json
@@ -401,7 +402,7 @@ def test_evalcards_health_distinguishes_evalcards_from_other_services(
     assert status["eval_cards"] == "unreachable"
 
 
-# ── catalog truth: every advertised tool is dispatchable, count is 26 ─
+# ── catalog truth: every advertised tool is dispatchable, count is 27 ─
 
 
 def test_tools_list_count_matches_catalog(tmp_path):
@@ -413,7 +414,7 @@ def test_tools_list_count_matches_catalog(tmp_path):
     })
     tools = r.json()["result"]["tools"]
 
-    assert len(tools) == len(TOOL_CATALOG) == 26
+    assert len(tools) == len(TOOL_CATALOG) == 27
     assert {t["name"] for t in tools} == {t["name"] for t in TOOL_CATALOG}
 
 

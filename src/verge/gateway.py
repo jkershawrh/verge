@@ -34,6 +34,7 @@ import re
 import secrets
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -444,6 +445,21 @@ TOOL_CATALOG = [
         },
     },
     {
+        "name": "authorize_capability",
+        "description": "Admin only: the explicit authority step — promote a qualified capability to authorized so it can execute. Required for oracle-less novel task types: with no verification oracle the differential tier was skipped and submitter-declared acceptance is not authority (R-20), so the engine admits and qualifies them but holds authorization until an admin decides. Goes through the registry's legal-transition machinery: only qualified→authorized applies (revoked content must take the engine's re-derivation reactivation; permanently revoked content is content-blacklisted), and bound+passing property/differential evidence is still required — the ADMIN is the trust anchor for that evidence's submitter-declared acceptance in this mode. The promotion ledger records the authenticated principal and the reason. Idempotent in the safe direction: authorizing an already-authorized capability appends nothing.",
+        "inputSchema": {
+            "type": "object",
+            "required": ["capability_id"],
+            "properties": {
+                "capability_id": {"type": "string"},
+                "reason": {
+                    "type": "string",
+                    "description": "Why the capability is being authorized (recorded in the ledger; an honest default is stored when omitted).",
+                },
+            },
+        },
+    },
+    {
         "name": "rotate_token",
         "description": "Self-service token rotation: replace your own MCP token. The previous token is revoked and the new one is shown exactly once. The shared admin token is not rotatable over MCP.",
         "inputSchema": {
@@ -737,7 +753,11 @@ def create_gateway(
             # malformed argument is expected and belongs to the caller.
             return {"status": "refused", "error": str(exc)}
         task = {
-            "task_id": f"gw-{int(time.time()*1000)}-0000-4000-8000-000000000000",
+            # Unique per submit: the millisecond prefix keeps ids
+            # readable/ordered, the uuid segment prevents two submits
+            # inside one clock-millisecond from sharing an id (which
+            # silently merged their cost-ledger accounting — audit fix).
+            "task_id": f"gw-{int(time.time()*1000)}-{uuid.uuid4().hex[:12]}",
             "task_type": arguments["task_type"],
             "contract_version": "1.0.0",
             "input": arguments["input"],
@@ -785,6 +805,10 @@ def create_gateway(
 
         response = {
             "status": result.status,
+            # The gateway-assigned id this submission is accounted under
+            # in the cost ledger — callers need it to correlate submits
+            # with executions and metered usage.
+            "task_id": task["task_id"],
             "output": result.output,
             "lane": result.lane,
             "capability_id": result.capability_id,
@@ -792,12 +816,17 @@ def create_gateway(
             "llm_calls": result.llm_calls,
             "error": result.error,
             "duration_ms": round(duration_ms, 2),
+            # Honest R-20 reporting: oracle-less submissions are held at
+            # qualified (error carries the reason naming the gate); the
+            # caller learns the capability awaits an explicit admin
+            # authorize instead of mistaking the hold for a failure.
+            "authorization_held": result.authorization_held,
         }
 
         # Transparency: include the full reasoning chain when requested
         if include_explanation:
             response["explanation"] = _build_explanation(
-                wired, result, duration_ms
+                wired, result, duration_ms, task=task
             )
 
         return response
@@ -1117,6 +1146,132 @@ def create_gateway(
             ),
         }
 
+    def _authorize_capability(
+        arguments: dict, principal: dict | None = None,
+        raw_token: str | None = None,
+    ) -> dict:
+        """Admin-only: the explicit authority step, through the ledger.
+
+        The second step of the two-step flow the R-20 hold creates:
+        oracle-less capabilities are admitted and qualified but NOT
+        auto-authorized, so this is how an admin promotes them. Every
+        store invariant still applies because the promotion goes through
+        ``update_authority``'s legal-transition machinery:
+
+        - only ``(qualified, authorize, authorized)`` is offered — revoked
+          content must take the engine's re-derivation reactivation
+          (D-011), and permanently revoked content is refused ahead of
+          the table by the R-13 content blacklist;
+        - bound+passing property/differential evidence is still required;
+          for an oracle-less capability that evidence's acceptance was
+          SUBMITTER-DECLARED, and the ADMIN is the trust anchor for it in
+          this mode (the tool is an adjudication surface, never a bypass
+          around verification);
+        - the promotion record carries the AUTHENTICATED principal with
+          method ``human-approval`` — never "policy-automatic" — a small
+          real improvement to the R-16 posture: authority records now
+          name who exercised them.
+
+        Idempotent in the safe direction, like revoke: an
+        already-authorized capability appends nothing and reports its
+        state.
+        """
+        from verge.hashing import digest_json
+
+        if principal is None:
+            return {"status": "refused", "note": "caller identity unavailable"}
+        if principal.get("role") != "admin":
+            return {
+                "status": "refused",
+                "note": "authorize_capability requires the admin role",
+            }
+
+        capability_id = arguments.get("capability_id")
+        if not capability_id or not isinstance(capability_id, str):
+            return {"status": "refused", "note": "capability_id is required"}
+        # Reason is optional here (an honest default is recorded), unlike
+        # revoke where the ledger must be told WHY content is being
+        # pulled; promotion reasons are still encouraged and recorded.
+        reason = (arguments.get("reason") or "").strip()
+
+        wired = _verge()
+        registry = wired.registry
+        manifest = registry.get(capability_id)
+        if manifest is None:
+            return {
+                "status": "refused",
+                "note": f"unknown capability: {capability_id}",
+            }
+
+        if registry.revocation_class(capability_id) == "permanent":
+            # Content blacklist (R-13), enforced ahead of the legal
+            # transition table as defense in depth and for an honest
+            # refusal message: permanently revoked content can never
+            # re-gain authority, whatever an operator claims.
+            return {
+                "status": "refused",
+                "note": (
+                    f"permanent revocation: capability {capability_id} is "
+                    "content-blacklisted and cannot be re-authorized"
+                ),
+            }
+
+        current_status = manifest["authority"]["status"]
+        if current_status == "authorized":
+            return {
+                "status": "already_authorized",
+                "capability_id": capability_id,
+                "note": (
+                    "the capability is already authorized; no new record "
+                    "was appended"
+                ),
+            }
+
+        # The evidence the promotion rests on: exactly the verification
+        # records admitted with the capability. The registry re-verifies
+        # existence, graph binding, content digests (tamper detection,
+        # R-15) and the passing-evidence requirement before appending.
+        evidence_ids = [
+            entry["evidence_id"]
+            for entry in manifest.get("verification", [])
+            if isinstance(entry, dict) and "evidence_id" in entry
+        ]
+
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        body = {
+            "capability_id": capability_id,
+            "event_type": "authorize",
+            "from_status": current_status,
+            "to_status": "authorized",
+            "evidence": {"evidence_ids": evidence_ids},
+            "reason": reason or "Admin promotion over MCP; no reason supplied.",
+            "authority": {
+                "principal": principal.get("principal", "unknown"),
+                "method": "human-approval",
+            },
+            "recorded_at": now,
+        }
+        record = {"record_id": digest_json(body), **body}
+        try:
+            stored = registry.update_authority(record)
+        except ValueError as exc:
+            # Illegal transitions (revoked/expired/candidate content) and
+            # evidence-gate refusals are refusals, not gateway failures.
+            return {"status": "refused", "note": str(exc)}
+
+        return {
+            "status": "authorized",
+            "capability_id": capability_id,
+            "from_status": current_status,
+            "record_id": stored["record_id"],
+            "principal": stored["authority"]["principal"],
+            "note": (
+                "the capability is authorized and can execute; for "
+                "oracle-less capabilities the admin is the trust anchor "
+                "for the submitter-declared acceptance evidence"
+            ),
+        }
+
     def _check_authority(arguments: dict) -> dict:
         """Check whether an agent has authority for an action (EAK)."""
         from verge.integrations import EakClient
@@ -1277,12 +1432,18 @@ def create_gateway(
         client = PassportClient()
         return client.verify_agent(arguments.get("credential", ""))
 
-    def _build_explanation(wired, result, duration_ms: float) -> dict:
+    def _build_explanation(wired, result, duration_ms: float,
+                           task: dict | None = None) -> dict:
         """Build the full reasoning chain for a task result.
 
         Shows the consumer exactly what happened: how the task was routed,
         what capability was used or created, what verification was run,
         how the execution performed, and what governance steps were taken.
+
+        ``task`` is the submitted task body; routing explanations name
+        THIS task's ``task_type`` (audit fix: the field previously held
+        the engine's whole authorized-family set under that name — a
+        mislabel that also leaked an engine-private attribute).
         """
         explanation = {}
 
@@ -1304,7 +1465,11 @@ def create_gateway(
                 if result.lane == "generative"
                 else f"Task was handled through the {result.lane} lane"
             ),
-            "task_type": wired.engine._authorized_families if result.lane == "registry" else None,
+            "task_type": (
+                (task or {}).get("task_type")
+                if result.lane == "registry" else None
+            ),
+            "authorized_families": wired.engine.authorized_families,
         }
 
         # 2. Capability: what was used or created
@@ -1599,10 +1764,14 @@ def create_gateway(
                 "reasoning": "No executions to score",
             }
 
-        # Value calculation (documented assumptions)
-        # Assumption: 1 LLM call ≈ $0.01 (conservative estimate)
+        # Value calculation — fixed placeholder constants, honestly
+        # labeled: they are NOT measured pricing or measured latency for
+        # any real backend (the register's discipline forbids presenting
+        # unmeasured numbers as measured-something, "conservative" or
+        # otherwise). A priced deployment should feed real unit costs.
+        # Assumption: 1 LLM call ≈ $0.01 (fixed placeholder)
         cost_per_llm_call_usd = 0.01
-        # Assumption: 1 LLM call ≈ 3 seconds (conservative)
+        # Assumption: 1 LLM call ≈ 3 seconds (fixed placeholder)
         llm_latency_s = 3.0
 
         llm_savings_usd = llm_avoided * cost_per_llm_call_usd
@@ -1635,8 +1804,10 @@ def create_gateway(
                 "avg_execution_latency_ms": avg_latency,
             },
             "assumptions": [
-                f"1 LLM call ≈ ${cost_per_llm_call_usd} (conservative)",
-                f"1 LLM call ≈ {llm_latency_s}s latency (conservative)",
+                f"1 LLM call ≈ ${cost_per_llm_call_usd} "
+                "(fixed placeholder — not a measured price)",
+                f"1 LLM call ≈ {llm_latency_s}s latency "
+                "(fixed placeholder — not a measured latency)",
                 "Savings measured against always-LLM baseline",
             ],
             "reasoning": f"Scored {executions} executions with "
@@ -1758,6 +1929,7 @@ def create_gateway(
         "consume_events": _consume_events,
         "explain_capability": _explain_capability,
         "revoke_capability": _serialized(_revoke_capability),
+        "authorize_capability": _serialized(_authorize_capability),
         "rotate_token": _serialized(_rotate_token),
         "issue_token": _serialized(_issue_token),
     }
@@ -2044,7 +2216,8 @@ def create_gateway(
                 # Tools that need the caller's identity receive the
                 # resolved principal alongside their arguments.
                 if name in {"rotate_token", "issue_token",
-                            "revoke_capability", "provision_domain"}:
+                            "revoke_capability", "authorize_capability",
+                            "provision_domain"}:
                     auth_header = request.headers.get("authorization", "")
                     _, _, raw_bearer = auth_header.partition(" ")
                     payload = await run_in_threadpool(
@@ -2096,7 +2269,10 @@ def create_gateway(
 
     # --- REST API surface (mirrors MCP tools for non-MCP consumers) ---
     # Every /api/v1/* route passes the same authn gate as /mcp (A1):
-    # no unauthenticated side door around the bearer-token gate.
+    # no unauthenticated side door around the bearer-token gate. Every
+    # handler that touches the registry/filesystem dispatches through
+    # the threadpool (A3): blocking file IO on the event loop is the
+    # defect that already killed one pilot pod.
 
     REST_SUBMIT_LABEL = "rest:submit_task"
 
@@ -2185,19 +2361,24 @@ def create_gateway(
     async def rest_list_capabilities(request: Request):
         if not _authorized(request):
             return _rest_unauthorized()
-        return _list_capabilities({})
+        # Manifest scans are blocking file IO — keep them off the loop.
+        return await run_in_threadpool(_list_capabilities, {})
 
     @app.get("/api/v1/capabilities/{capability_id}")
     async def rest_get_capability(request: Request, capability_id: str):
         if not _authorized(request):
             return _rest_unauthorized()
-        return _get_capability({"capability_id": capability_id})
+        return await run_in_threadpool(
+            _get_capability, {"capability_id": capability_id}
+        )
 
     @app.get("/api/v1/tenants/{tenant}/analytics")
     async def rest_tenant_analytics(request: Request, tenant: str):
         if not _authorized(request):
             return _rest_unauthorized()
-        return _tenant_analytics({"tenant": tenant})
+        return await run_in_threadpool(
+            _tenant_analytics, {"tenant": tenant}
+        )
 
     @app.get("/api/v1/status")
     async def rest_status(request: Request):
@@ -2211,7 +2392,8 @@ def create_gateway(
     async def rest_list_domains(request: Request):
         if not _authorized(request):
             return _rest_unauthorized()
-        return _list_domains({})
+        # The domain walk reads the filesystem — worker thread.
+        return await run_in_threadpool(_list_domains, {})
 
     return app
 

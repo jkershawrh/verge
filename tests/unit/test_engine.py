@@ -416,10 +416,15 @@ def test_advisory_revocation_still_reactivates():
     assert result.llm_calls == 1
 
 
-def test_backend_without_oracle_skips_differential_and_still_admits():
-    """Real-model backends have no reference oracle; the engine must admit
-    on static+property evidence (differential is not a required gate) —
-    the oracle seam (family/task ground truth) is injected by wiring."""
+def test_backend_without_oracle_skips_differential_admits_but_holds_authorization():
+    """Real-model backends have no reference oracle; the engine still
+    admits on static+property evidence (differential is not a required
+    gate for ADMISSION) — the oracle seam (family/task ground truth) is
+    injected by wiring. But with no oracle the differential tier never ran
+    and only SUBMITTER-DECLARED acceptance remains, so authorization is
+    now HELD (audit R-20) rather than policy-automatic. Known families get
+    their family oracle through wiring; the oracle-present control lives
+    in test_engine_authorization_hold.py."""
     st = stubs()
 
     class NoOracleBackend:
@@ -436,14 +441,18 @@ def test_backend_without_oracle_skips_differential_and_still_admits():
     task = make_task("data.string.normalize_email_list",
                      {"emails": ["  Alice@Example.COM "]})
     result = engine.submit(task, now=NOW, seed=0)
-    assert result.status == "ok", result.error
     assert result.created_capability is True
+    assert result.status == "held"
+    assert result.authorization_held is True
     # Differential evidence absent; property evidence present — check the
     # ADMITTED manifest's verification record.
     manifest = st["registry"].manifests[result.capability_id]
     kinds = {v["kind"] for v in manifest["verification"]}
     assert "property" in kinds
     assert "differential" not in kinds
+    # Held at qualified: executable nowhere.
+    assert st["registry"].status[result.capability_id] == "qualified"
+    assert st["registry"].authorized(result.capability_id) is False
 
 
 def test_promotion_flow_qualifies_then_authorizes():

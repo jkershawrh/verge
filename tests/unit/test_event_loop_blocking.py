@@ -159,6 +159,70 @@ def test_rest_submit_does_not_block_health(tmp_path, monkeypatch):
     assert submit_response.json()["status"] == "ok"
 
 
+def test_rest_get_routes_do_not_block_health(tmp_path, monkeypatch):
+    """Audit A3 residual: REST GET handlers run blocking file IO
+    (capability scans, domain-directory walks) directly on the event
+    loop — the same defect class fixed for the submit routes. A slow
+    /api/v1/domains read must not starve /health on the same loop."""
+    import time as _time
+
+    import httpx
+
+    from verge.domain_kit import DomainKitProvisioner
+    from verge.gateway import create_gateway
+    from verge.wiring import build_engine
+
+    wired = build_engine(
+        root=tmp_path / "registry", backend=SlowBackend(0.05),
+        execution_log=tmp_path / "registry" / "executions.jsonl",
+    )
+    monkeypatch.setattr(
+        "verge.wiring.build_engine", lambda **kwargs: wired,
+    )
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda url, timeout=None: (_ for _ in ()).throw(OSError("dead")),
+    )
+
+    def slow_list_domains(self):
+        _time.sleep(1.5)
+        return []
+
+    monkeypatch.setattr(
+        DomainKitProvisioner, "list_domains", slow_list_domains,
+    )
+    app = create_gateway(token="t", verge_root=tmp_path / "registry")
+
+    async def scenario():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test",
+        ) as client:
+            # Measure from BEFORE the GET starts: if the handler blocks
+            # the loop, /health cannot complete before the 1.5 s scan
+            # does (and the await below itself waits out the block).
+            start = _time.monotonic()
+            get = asyncio.create_task(client.get(
+                "/api/v1/domains",
+                headers={"Authorization": "Bearer t"},
+            ))
+            await asyncio.sleep(0.3)  # the GET is now inside its scan
+            health = await client.get("/health")
+            health_done = _time.monotonic()
+            get_response = await get
+            return health, health_done - start, get_response
+
+    health, health_latency, get_response = asyncio.run(scenario())
+    assert health.status_code == 200
+    assert health_latency < 0.7, (
+        f"/health answered only {health_latency:.2f}s in — the blocking "
+        "domains scan starved the event loop; REST GET handlers must "
+        "dispatch their file IO through the threadpool like the rest"
+    )
+    assert get_response.status_code == 200
+    assert get_response.json()["domains"] == []
+
+
 def test_mcp_server_dispatch_does_not_block_health(tmp_path):
     """Audit A3: verge.mcp_server's tools/call ran the blocking handler
     synchronously in the async route — same defect, other surface. A

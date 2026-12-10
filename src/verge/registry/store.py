@@ -257,10 +257,37 @@ class CapabilityRegistry:
     # -- lookup ---------------------------------------------------------
 
     def get(self, capability_id: str) -> dict | None:
-        """The stored manifest projection, or None when unknown."""
-        return _read_json_if_exists(
+        """The stored manifest projection, or None when unknown.
+
+        Integrity at read time (R-15 partial): the manifest's
+        ``capability_id`` binding is re-verified on every read — the same
+        discipline as ``get_graph`` re-verifying its content digest. A
+        stored file whose declared id no longer matches the content
+        address it was requested under (an id-field tamper, or one
+        capability's file swapped under another's name) is never served;
+        callers treat the None exactly like an unknown capability, i.e.
+        fail-closed everywhere (``authorized()`` is false,
+        ``update_authority`` refuses the promotion).
+
+        Honest residual: the manifest projection carries MUTABLE authority
+        state — ``authority.status`` and ``promotion_events`` are
+        legitimate rewrite targets under D-010 (the ledger, not the file,
+        is the source of truth), so the full body digest is deliberately
+        NOT re-verified here; tampering of those mutable projection fields
+        remains detected by ledger-authoritative replay, and deep content
+        integrity of projections stays an open item under R-15
+        (signatures/provenance).
+        """
+        manifest = _read_json_if_exists(
             self.capabilities_dir / f"{capability_id}.json"
         )
+        if manifest is None:
+            return None
+        if not isinstance(manifest, dict):
+            return None  # not a manifest shape — refuse, never serve
+        if manifest.get("capability_id") != capability_id:
+            return None  # id binding broken — refuse, never serve
+        return manifest
 
     def get_graph(self, graph_digest: str) -> dict | None:
         """The graph stored under a digest, or None when unknown.
@@ -471,6 +498,18 @@ class CapabilityRegistry:
         referenced evidence record must also be BOUND to this capability's
         graph — evidence passing for a different graph must not authorize
         this capability (evidence-id reuse across capabilities is refused).
+
+        Evidence integrity at decision time (R-15 partial, 2026-12-09
+        audit): every referenced record's CONTENT DIGEST is re-verified
+        before the record is treated as authorizing — the records were
+        binding-checked when WRITTEN (``admit`` / ``record_evidence``),
+        but the stored files can be edited afterwards, and a verdict
+        flipped from 'fail' to 'pass' in place used to authorize. A
+        mismatch is a typed failure: tamper detected, promotion refused.
+        Honest residual: this closes TAMPERING of stored evidence, not
+        FABRICATION — a freshly forged, digest-consistent record that an
+        attacker can WRITE through ``admit``/``record_evidence`` still
+        satisfies this gate; signatures/provenance remain open under R-15.
         """
         evidence_ids = promotion_record["evidence"]["evidence_ids"]
         missing = [
@@ -492,6 +531,24 @@ class CapabilityRegistry:
             record = _read_json_if_exists(self.evidence_dir / f"{evidence_id}.json")
             if record is None:
                 continue
+            computed_evidence_id = None
+            if isinstance(record, dict):
+                try:
+                    computed_evidence_id = compute_record_id(
+                        record, "evidence_id"
+                    )
+                except (TypeError, ValueError):
+                    # Non-canonical content (NaN, sets, ...) cannot both
+                    # digest cleanly and have been stored honestly.
+                    computed_evidence_id = None
+            if computed_evidence_id != evidence_id:
+                raise ValueError(
+                    f"authorization evidence {evidence_id} is tampered: the "
+                    "stored content no longer digests to the id it is "
+                    f"referenced by (digests to {computed_evidence_id!r}); "
+                    "evidence integrity is re-verified at the decision and "
+                    "tampered records are never authority"
+                )
             if (
                 expected_graph is not None
                 and record.get("graph_ref") != expected_graph

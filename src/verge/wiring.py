@@ -84,6 +84,32 @@ def _require_evaluation_cards_from_env() -> bool:
     ).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _auto_authorize_without_oracle_from_env() -> bool:
+    """Operator opt-in for oracle-less authorization (default: False).
+
+    TRUST DECISION, stated plainly: when no oracle exists for a task (a
+    novel task type behind a real-model backend), differential
+    verification is skipped and the property tier rests entirely on the
+    SUBMITTER-DECLARED acceptance example. The audit (2026-12-09, R-20/F3)
+    found that granting that content policy-automatic authority let any
+    authenticated producer authorize a constant-literal or malicious graph
+    for every tenant's submissions of the signature. The default is
+    therefore fail-closed — such capabilities are admitted and qualified
+    but held until an admin promotes them explicitly
+    (``authorize_capability``).
+
+    Setting VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE in {'1', 'true', 'yes',
+    'on'} (case-insensitive) restores the pre-audit automatic path: the
+    operator declares submitter-declared acceptance to BE authority for
+    their deployment/experiment. Use it only for experiments and
+    single-tenant pilots that accept that risk; multi-tenant deployments
+    should keep the default and route authority through admins.
+    """
+    return os.environ.get(
+        "VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE", ""
+    ).strip().lower() in ("1", "true", "yes", "on")
+
+
 def build_engine(
     *,
     root: Path,
@@ -94,6 +120,7 @@ def build_engine(
     selection_policy: Any | None = None,
     require_evaluation_cards: bool | None = None,
     repair_rounds: int | None = None,
+    auto_authorize_without_oracle: bool | None = None,
 ) -> WiredEngine:
     from verge.backends import make_alpha
     from verge.backends.families import FAMILIES
@@ -225,6 +252,17 @@ def build_engine(
             repair_rounds
             if repair_rounds is not None
             else int(os.environ.get("VERGE_REPAIR_ROUNDS", "1"))
+        ),
+        # R-20 (audit F3/F11): None → fail-closed default (hold
+        # authorization when no oracle existed for the task);
+        # env-configurable via VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE for
+        # operators/experiments that consciously accept submitter-declared
+        # acceptance as authority — the trust decision documented on
+        # _auto_authorize_without_oracle_from_env.
+        auto_authorize_without_oracle=(
+            _auto_authorize_without_oracle_from_env()
+            if auto_authorize_without_oracle is None
+            else auto_authorize_without_oracle
         ),
     )
     return WiredEngine(engine=engine, registry=registry, root=root)

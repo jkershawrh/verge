@@ -14,6 +14,15 @@ Flow (ARCHITECTURE.md vertical slice):
    → gates → admit candidate → qualify → authorize → execute the new
    capability for the originating task.
    Verification failure → negative evidence retained, nothing admitted.
+5. Oracle-less verification (R-20): when no oracle exists for the task,
+   the differential tier is skipped and only SUBMITTER-DECLARED
+   acceptance remains — that is not authority, so the engine admits and
+   qualifies but HOLDS authorization. The capability sits in `qualified`,
+   execution is refused (authorized() is ledger-authoritative), and an
+   admin promotes it explicitly (gateway `authorize_capability`) — or an
+   operator opts into the old automatic path via
+   ``auto_authorize_without_oracle`` / ``VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE``
+   (an explicit trust decision, resolved by wiring).
 """
 
 from __future__ import annotations
@@ -34,9 +43,25 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+#: The honest reason the engine reports when it holds an authorization
+#: (R-20): it must name the gate — no oracle, so the differential tier
+#: never ran, and the property tier checked only the submitter-declared
+#: acceptance pair, which is evidence but not authority.
+_AUTHORIZATION_HELD_REASON = (
+    "authorization held: no verification oracle exists for this task, so "
+    "the differential tier was skipped and only submitter-declared "
+    "acceptance evidence remains — that is not authority (R-20). The "
+    "capability is admitted and qualified, but execution is refused until "
+    "an admin promotes it explicitly (authorize_capability), or until the "
+    "operator opts into the old automatic path via "
+    "auto_authorize_without_oracle / "
+    "VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE=1 — an explicit trust decision."
+)
+
+
 @dataclass
 class EngineResult:
-    status: str  # "ok" | "error" | "rejected"
+    status: str  # "ok" | "error" | "rejected" | "held"
     output: Any = None
     lane: str | None = None
     capability_id: str | None = None
@@ -44,6 +69,12 @@ class EngineResult:
     llm_calls: int = 0
     evidence_ids: list[str] = field(default_factory=list)
     error: str | None = None
+    #: True when this submission's authorization decision was deliberately
+    #: held (oracle-less verification, R-20) rather than policy-automatic.
+    authorization_held: bool = False
+    #: Names the gate that caused the hold (mirrored into ``error`` so
+    #: every existing consumer of results sees the honest reason).
+    authorization_hold_reason: str | None = None
 
 
 class VergeEngine:
@@ -69,6 +100,7 @@ class VergeEngine:
         selection_policy: Callable[[list], dict] | None = None,
         oracle_provider: Callable[[dict], Callable | None] | None = None,
         repair_rounds: int = 1,
+        auto_authorize_without_oracle: bool = False,
     ):
         from verge.economics import CostLedger
 
@@ -91,6 +123,14 @@ class VergeEngine:
         self._selection_policy = selection_policy
         self._oracle_provider = oracle_provider
         self._repair_rounds = max(0, int(repair_rounds))
+        # R-20 fail-closed default: when no oracle existed for a task (no
+        # differential evidence), authorization is NOT policy-automatic.
+        # The opt-in restores the pre-audit automatic path for operators
+        # and experiments that consciously accept submitter-declared
+        # acceptance as authority — a TRUST DECISION, never a default.
+        # wiring resolves VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE into this
+        # argument; the engine itself reads no environment.
+        self._auto_authorize_without_oracle = bool(auto_authorize_without_oracle)
         self._authorized_families = self._bootstrap_authorized_families()
 
     def _oracle_for(self, task: dict):
@@ -107,6 +147,14 @@ class VergeEngine:
         if callable(ref):
             return lambda inp: ref(task["task_type"], inp)
         return None
+
+    @property
+    def authorized_families(self) -> list[str]:
+        """Sorted copy of the task-type families holding an authorized
+        capability. Public, read-only — the gateway explanation surface
+        reports this instead of reaching into engine-private state; a
+        copy so callers can never mutate engine internals."""
+        return sorted(self._authorized_families)
 
     def _reactivation_allowed(self, capability_id: str) -> bool:
         """Permanent revocation (content blacklist) blocks re-admission even
@@ -343,6 +391,13 @@ class VergeEngine:
         # transitions) degrade to clean error results, never exceptions.
         manifest = self._build_manifest(task, trace, graph, graph_dig, evidences, now)
         evidence_ids = [e["evidence_id"] for e in evidences]
+        # How the engine learns the differential tier never ran: the
+        # verified evidence carries no differential record — the only way
+        # that happens is that NO oracle existed for this task
+        # (``_oracle_for`` returned None in ``_verify_candidate``).
+        differential_ran = any(
+            e.get("kind") == "differential" for e in evidences
+        )
         try:
             capability_id = self._registry.admit(manifest, graph, evidences)
 
@@ -356,7 +411,11 @@ class VergeEngine:
                     return EngineResult(
                         status="error",
                         lane="generative",
-                        llm_calls=1,
+                        # The refusal fires AFTER the repair loop may have
+                        # spent backend calls; both the solve and any
+                        # repairs ran and must be counted (audit: refusal
+                        # paths understated the cost-per-task meter).
+                        llm_calls=1 + repairs,
                         evidence_ids=evidence_ids,
                         error=(
                             "permanent revocation: identical content is "
@@ -371,13 +430,48 @@ class VergeEngine:
                     now,
                 )
                 self._registry.update_authority(reactivate)
+                current_status = "candidate"
 
-            qualify = self._promotion(
-                capability_id, "qualify", "candidate", "qualified",
-                evidence_ids, gates["satisfied"],
-                "All default-policy verification gates satisfied.", now,
-            )
-            self._registry.update_authority(qualify)
+            if current_status == "candidate":
+                qualify = self._promotion(
+                    capability_id, "qualify", "candidate", "qualified",
+                    evidence_ids, gates["satisfied"],
+                    "All default-policy verification gates satisfied.", now,
+                )
+                self._registry.update_authority(qualify)
+                current_status = "qualified"
+            # An idempotent re-derivation of an already-qualified
+            # capability (reachable now that oracle-less content is HELD
+            # at qualified, R-20) appends no second qualify record; an
+            # already-authorized (or expired) one falls through to the
+            # authorize attempt below, whose legality the registry's
+            # legal-transition table decides.
+
+            if (
+                not differential_ran
+                and not self._auto_authorize_without_oracle
+                and current_status == "qualified"
+            ):
+                # R-20 fail-closed hold: admit + qualify happened, but the
+                # property tier checked only the SUBMITTER-DECLARED
+                # acceptance pair — without an oracle there is no
+                # independent differential evidence, and submitter-declared
+                # acceptance is not authority. The capability sits in
+                # `qualified`; execution is refused (authorized() is
+                # ledger-authoritative). This also blocks the F11
+                # auto-resurrect of advisively-revoked oracle-less content.
+                return EngineResult(
+                    status="held",
+                    lane="generative",
+                    capability_id=capability_id,
+                    created_capability=True,
+                    llm_calls=1 + repairs,
+                    evidence_ids=evidence_ids,
+                    error=_AUTHORIZATION_HELD_REASON,
+                    authorization_held=True,
+                    authorization_hold_reason=_AUTHORIZATION_HELD_REASON,
+                )
+
             authorize = self._promotion(
                 capability_id, "authorize", "qualified", "authorized",
                 evidence_ids, gates["satisfied"],
@@ -386,7 +480,10 @@ class VergeEngine:
             self._registry.update_authority(authorize)
         except ValueError as exc:
             return EngineResult(
-                status="error", lane="generative", llm_calls=1,
+                # Refusals after the repair loop count every backend
+                # call that actually ran: solve + repairs (audit fix —
+                # this path hardcoded llm_calls=1).
+                status="error", lane="generative", llm_calls=1 + repairs,
                 evidence_ids=evidence_ids, error=str(exc),
             )
         self._authorized_families.add(task["task_type"])
