@@ -162,7 +162,13 @@ def main() -> int:
 
     summary = {}
     for level, stats in levels.items():
-        n_prop = stats["tasks"] * len(PROPOSERS)
+        # Denominator from the RUNTIME proposer list, not the module
+        # constant: a CLI proposers override (the trio-for-baseline
+        # comparability this run used) otherwise understates every rate
+        # by len(PROPOSERS)/len(proposers) — exactly the ÷16-vs-÷12 bug
+        # found in run-2-v12 after completion. The proposers actually
+        # run are recorded verbatim in the payload.
+        n_prop = stats["tasks"] * len(proposers)
         counts = sorted(stats["node_counts"]) or [0]
         summary[level] = {
             "tasks": stats["tasks"],
