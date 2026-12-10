@@ -12,12 +12,21 @@ gaps below are the reason.
 | OpenShift manifests | `manifests/openshift/deployment.yaml` (Deployment + PVC + Service + edge-TLS Route, token from a Secret) |
 | MCP authn gate | `VERGE_MCP_TOKEN` required — the server **fails closed** without it; constant-time bearer check; `/health` stays open for probes |
 | Anchored ledger mode | `AreLedger` injection (R-07 closed, live-tested) |
-| Hardening knobs | `VERGE_MAX_BODY_BYTES` (request-body cap, default 1 MiB, fail-closed), `VERGE_PROBE_CACHE_SECONDS` (health-probe result TTL, default 10s) — commits `f8871d9`/`49ef1a9` |
+| Hardening knobs | `VERGE_MAX_BODY_BYTES` (request-body cap, default 1 MiB, fail-closed), `VERGE_PROBE_CACHE_SECONDS` (health-probe result TTL, default 10s) — commits `f8871d9`/`49ef1a9`; `VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE` (=1/true/yes/on restores the pre-R-20 automatic authorization for oracle-less novel types — an explicit TRUST decision, default off; see D-020) — commit `c5386ca` |
 
 **The running pilot image (`5ad229d`, validated 2026-11-20) predates the
 2026-12-09 gateway and runtime hardening commits** — the route-level
 authn, body caps and traversal fixes are not in it. Rebuild and roll
 before trusting any internet-reachable route.
+
+**The R-20 hold changes the onboarding flow (D-020).** After the
+hardening rebuild, a novel-type qualification no longer auto-authorizes:
+the submitted capability sits at `qualified` and the
+governed-ai-platform validation runner must call the admin-gated
+`authorize_capability` between qualification and corpus replay — or the
+deployment sets `VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE=1` as an explicit
+trust decision. Otherwise the replay sees zero cache hits and the gate
+fails closed for the right reason.
 
 ## Building and rolling out the pilot image
 

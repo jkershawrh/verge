@@ -57,6 +57,12 @@ Statuses are never averaged into a production claim.
 
 | 41 | R-18 closed: per-value operand caps (max_int_bits 20k, max_string_bytes 1 MiB, max_list_len 100k) enforced at the `_evaluate` choke point at every nesting depth, plus a cumulative 64 MiB allocation budget over memoized results; NaN-timeout fail-open hole fixed | GREEN | in-process interpreter; regression pins reproduce the measured attacks structurally; residual: no intra-op interruption — the worst legal application is slow-but-bounded (interpreter docstrings) | commit `49ef1a9`; 30 red-first tests + 1 engine-seam CBT test — `tests/unit/test_runtime_resource_caps.py`, `tests/integration/test_adversarial_verification.py` |
 
+| 42 | R-20 partially closed: oracle-less novel-type capabilities are HELD at `qualified` (fail-closed default; submitter-declared acceptance is never automatic authority — the result says so, naming the gate); the F11 advisively-revoked resurrect by resubmission is closed; the second step is a new admin-gated `authorize_capability` tool with every store legal-transition/evidence/blacklist invariant, idempotency, and the AUTHENTICATED principal recorded in the promotion ledger (`human-approval`) | GREEN | engine + gateway + registry authority paths; known-family (oracle-present) flows byte-identical to before; residuals registered honestly in R-20: the admin is the trust anchor for submitter-declared acceptance — no consensus/adjudication tier at the authorize step; the env opt-in is deployment-global and a declared trust decision | commit `c5386ca`; red-first: 7 hold tests (`test_engine_authorization_hold.py`, incl. a live F11-resurrect reproduction and the constant-graph attack over real wiring) + 10 tool tests (`test_capability_authorization_mcp.py`; 26→27 count pin updated red-first); F11 resurrect events observed `['qualify','authorize','revoke','reactivate','qualify','authorize']` pre-fix |
+
+| 43 | R-15 tampering closed at decision time: `_require_authorizing_evidence` re-verifies every referenced record's content digest (verdict-flipped evidence files are typed refusals, promotion refused, nothing appended), and `get()` re-verifies each manifest's declared `capability_id` binding (the `get_graph` discipline extended to projections; tampered id → None → fails closed everywhere) | GREEN | stored-artifact TAMPERING only — FABRICATION of fresh digest-consistent records remains open (R-15 keeps its open status; signatures/provenance are future work); mutable projection fields remain ledger-caught per D-010 | commit `c5386ca`; red-first: 3 tests in `tests/unit/test_registry.py` (tamper-then-authorize succeeded pre-fix) |
+
+| 44 | Honest meters and mechanics: refusal paths report `1 + repairs` llm_calls (was hardcoded 1 — cost-per-verified-task accounting understated refused work); explanation routing names the actual task type with families under `authorized_families` via a new public engine property (was a mislabeled engine-private SET reaching across the boundary); same-millisecond gateway task ids no longer collide (uuid segment; id surfaced in the response); `score_value` labels $0.01/3s as fixed placeholders, not "(conservative)"; all REST GET handlers dispatch through the threadpool; SaaS state bounded (per-tenant usage deque cap 10k; rate-limiter key eviction, never-refuse-under-saturation); `DomainKitProvisioner` validates names internally (traversal refused with nothing created) | GREEN | unit scope; bounded-state caps change HEADLINE freshness honestly: usage statistics are computed over the newest N retained events (docstring) | commits `9463357` (state bounding + provisioner — carried onto main by the guardian-contract merge) and `c5386ca` (meters + mechanics); red-first: 2 engine accounting tests, 3 gateway mechanics tests, 1 REST-GET loop test (its first measurement corrected — the blocked loop swallows the sleep behind which the old style hid), 5 domain-kit + 10 saas tests |
+
 ### Re-verification (row 39, 2026-11-22)
 
 Re-checked rather than assumed, two days after the gate run and against the
@@ -107,7 +113,11 @@ repeated whenever the credential is rotated or the image moves.
   BDD 8, EDD 3, CDD 23, CBT 11 (0 failed); and as of 2026-12-09, after the
   gateway hardening (`f8871d9`) and runtime caps (`49ef1a9`) commits, the
   matrix is **TDD 1098, BDD 8, EDD 3, CDD 23, CBT 14 — 1,146 executed, 0
-  failed** (CBT 14 with the local ARE ledger service up; 12 without it).
+  failed** (CBT 14 with the local ARE ledger service up; 12 without it);
+  and as of 2026-12-10, after the P2 authorization round (`c5386ca`,
+  plus `9463357` via the guardian-contract merge), the matrix is
+  **TDD 1147, BDD 8, EDD 3, CDD 23, CBT 14 — 1,195 executed, 0 failed**
+  (CBT 14 with the local ARE ledger service up).
   Earlier rows are lower because they describe earlier trees, not because
   coverage shrank. A current count belongs here, not by rewriting a
   historical row.

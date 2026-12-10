@@ -78,6 +78,11 @@ MVP acceptance (charter §9), each bound to evidence:
   fail-closed authenticated, request-body caps, traversal/mutation-lock
   fixes (`f8871d9`); R-18 closed — operand caps + cumulative allocation
   budget, both measured adversarial blowups fail closed (`49ef1a9`)
+- Authorization integrity (2026-12-10): oracle-less capabilities held at
+  `qualified` with an admin-gated explicit authorize step (R-20 partially
+  closed, F11 resurrect closed), evidence tamper detection at
+  authorize-time, refusal-path cost accounting, bounded SaaS state,
+  honest explanation/assumption surfaces (`9463357`, `c5386ca`)
 - E13 coding-ladder difficulty frontier: v1.1 baseline complete (D1-only),
   v1.2 re-run measuring the envelope shift
 - MCP server: JSON-RPC tools, fail-closed authn, persistent registry

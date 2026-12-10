@@ -261,3 +261,25 @@ single multiply) now fail closed in milliseconds, regression-pinned.
 Residual, documented in code: the worst legal application is
 slow-but-bounded; true interruption arrives with a WASM-style runtime
 (D-001 revisit). Commit `49ef1a9`.
+
+## D-020 — 2026-12-10 — Oracle-less authorization is held, not automatic; the second step is an explicit admin act
+
+R-20 meant an oracle-less novel-type capability could reach
+policy-automatic authorization on the submitter's own declared
+acceptance pair, then serve every tenant. Decision: the engine holds
+at `qualified` when the differential tier never ran (no oracle) —
+fail-closed default, honest result reason naming the gate — and a
+new admin-gated `authorize_capability` tool completes the two-step
+flow, enforcing every registry legal-transition/evidence/blacklist
+invariant and recording the AUTHENTICATED principal as
+`human-approval` in the promotion ledger. Known-family flows
+(oracle present, including all simulated and E-series experimental
+paths) are byte-identical to before. `VERGE_AUTO_AUTHORIZE_WITHOUT_ORACLE`
+restores the old path only as an explicit deployment-level trust
+decision (wiring resolves it; the engine reads no env, per D-009).
+Operational consequence recorded in DEPLOYMENT.md: the governed-ai-platform
+onboarding runner must add an authorize step (or set the opt-in) or
+its qualification no longer produces an executable capability.
+Reversal conditions: principal authentication (R-16) plus a
+consensus/adjudication tier at the authorize step could make a
+policy-scoped automatic path sound again. Commit `c5386ca`.

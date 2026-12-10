@@ -14,10 +14,11 @@ into persistent, composable, free-to-reuse computation.
 
 **Status:** research Phase 5b in flight (opset v1.2 shipped; E13 v1.2 re-run
 pending) · product Phase 4 complete (first domain kit: observability-ops).
-**1,146 tests green** across the five-part matrix. Unified MCP gateway
-(26 tools; every route — JSON-RPC and REST — fail-closed authenticated,
-request bodies capped), pilot-deployed on infra01: 83/83 validation gate,
-2026-11-20 (EVIDENCE_REGISTER row 39). Multi-user deployment remains
+**1,195 tests green** across the five-part matrix. Unified MCP gateway
+(27 tools; every route — JSON-RPC and REST — fail-closed authenticated,
+request bodies capped; authorization for oracle-less novel types is
+held for an explicit admin step), pilot-deployed on infra01: 83/83
+validation gate, 2026-11-20 (EVIDENCE_REGISTER row 39). Multi-user deployment remains
 deliberately blocked — see DEPLOYMENT.md. See `ROADMAP.md` (research
 track) and `docs/PRODUCT_ROADMAP.md` (product track).
 
@@ -64,7 +65,7 @@ uv run python -m verge.mcp_server    # port 8790, persistent registry
 Tools: `verge_submit_task`, `verge_list_capabilities`,
 `verge_get_capability`, `verge_stats`. JSON-RPC 2.0 over POST `/mcp`,
 fail-closed authn. The production surface is the unified gateway
-(`uv run python -m verge.gateway`, port 8791, 26 tools); this minimal
+(`uv run python -m verge.gateway`, port 8791, 27 tools); this minimal
 server is the hermetic fallback.
 
 ## Real-model experiments
@@ -101,7 +102,7 @@ L1 Task contracts → L2 Cascade routing → L3 Capability registry
 | L9 | `src/verge/registry/` + `src/verge/ledger/` | Capabilities, graphs, evidence, executions — all content-addressed |
 | — | `src/verge/engine/` | Vertical-slice orchestrator (verify-before-admission, bounded repair) |
 | — | `src/verge/mcp_server.py` | Minimal 4-tool MCP server (JSON-RPC, fail-closed authn) |
-| — | `src/verge/gateway.py` | Unified MCP gateway — 26 tools, JSON-RPC + REST, bearer authn on every route, per-principal roles/tenants, rate limiting, body-size caps, single-writer mutations |
+| — | `src/verge/gateway.py` | Unified MCP gateway — 27 tools, JSON-RPC + REST, bearer authn on every route, per-principal roles/tenants, rate limiting, body-size caps, single-writer mutations, admin-gated `authorize_capability` for held (oracle-less) capabilities |
 
 ## Artifacts
 
